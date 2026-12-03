@@ -2,6 +2,11 @@
 
 CP/M-86 and CP/M-816 1.1 kernels and commands for IBM PC/XT, emulators, V20 MBC and the AD8088 Card for Apple II. The project contains a full distribution of CP/M-86 1.1, patched, y2k compliant, enhanced and complete, for PC and PC XT built entirely from source.
 
+On an 8086 or 8088, or for programs that use Z80 instructions, `RUNZ80 NAME.COM`
+runs CP/M 2.2 software with a 62 KiB TPA. Software emulation is slower than
+hardware 8080 execution on a V20/V30. File and console calls use native
+CP/M-86 services. [RUNZ80](commands/runz80/README.md)
+
 The CP/M-86 cross development toolkit [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) is used for building kernels, tools and distribution.
 
 | Goal | Distribution |
@@ -28,7 +33,7 @@ The CP/M-86 cross development toolkit [cpm86-crossdev](https://github.com/tsuppl
 
 ### Kernel source sets
 
-On NEC V20/V30 PCs, the `cpmexp` configuration becomes **CP/M-816**: native CP/M-86 `.CMD` applications and 8080 CP/M-80 2.2 `.COM` applications on the same system. **No Z80 instruction support.**. All credits to the MBC contributors for the implementation of 8080 functionality ported to IBM-PC.
+On NEC V20/V30 PCs, the `cpmexp` configuration becomes **CP/M-816**: native CP/M-86 `.CMD` applications and 8080 CP/M-80 2.2 `.COM` applications on the same system. Use RUNZ80 for Z80 instructions. All credits to the MBC contributors for the implementation of 8080 functionality ported to IBM-PC.
 
 The PC kernel was recovered by disassembly. Maintained and experimental builds have separate baselines; they intentionally differ from the frozen reference.
 
@@ -52,7 +57,7 @@ launchers retain `exp` for compatibility.
 | --- | --- |
 | Native applications | Existing CP/M-86 `.CMD` programs; CMD takes precedence over a same-named COM |
 | 8-bit applications | CP/M-80 2.2 `.COM` programs using the Intel 8080 instruction set |
-| Z80 applications | Use [Z80.CMD](https://github.com/tsupplis/cpm86-ports/tree/main/cpu#z80--software-emulator) for software emulation; the CP/M-816 bridge supports 8080 only |
+| Z80 applications | Use the supplied `RUNZ80 NAME.COM` for software emulation on either PC kernel |
 | Invocation | Bare program name at the CCP prompt or through SUBMIT; arguments and default FCBs supported |
 | Exit | Normal return retains the bank for SAVE; the next program, warm boot or Ctrl-C releases it |
 | Memory | One contiguous 64 KiB bank retained for the current/last COM, plus the resident BIOS extension |
@@ -168,6 +173,7 @@ Original/patched binaries live in `base/`; source builds live in `commands/`. Im
 | `tod` | — (superseded) | New, CP/M-86 rewrite |
 | `atinit` | Imported from [cpm86-hacking](https://github.com/tsupplis/cpm86-hacking) | — |
 | `asm80` | — | Adapted from CP/M-80 2.2 and translated using XLT86 |
+| `runz80` | — | Software Z80 for CP/M 2.2 COM programs, shared Aztec C source |
 | `hexcom` | — | HEXCOM 3.00-compatible C from [tpzasm](https://github.com/johnsonjh/tpzasm) |
 
 [MSUB](https://github.com/tsupplis/cpm86-menu) provides a configurable menu-based and reentrant replacement for SUBMIT.
@@ -254,7 +260,7 @@ Included in `dev/`.
 
 Included in `cpm80/` and the 320K data disk `cpm86-8080.img` in `disks.zip`.
 Run 8080 tools directly with CP/M-816, or through `VCPM` on normal CP/M-86
-with V20/V30. For Z80 programs or other CPUs, use `Z80`; see
+with V20/V30. For Z80 programs or Intel PCs, use the supplied `RUNZ80`; see
 [Mixed 8080/8086 support](#mixed-80808086-support).
 A dash indicates an unverified version; not every program or option has been regression-tested.
 
@@ -289,14 +295,14 @@ Images use source-built tools. CP/M-816 configuration images boot `cpmexp.sys` (
 | `cpm86-exp-320.img` | Core + assembler tools + DCOPY/DCOMP/DFORM, EXP editor and CP/M-816 on V20/V30 |
 | `cpm86-exp-320-at.img` | Same commands and AT clock, EXP editor and CP/M-816 on V20/V30 |
 | `cpm86-320-dev.img` | Digital Research dev tools + BASIC development |
-| `cpm86-8080.img` | Data-only CP/M-80 tools, libraries and examples from `cpm80/` |
+| `cpm86-8080.img` | RUNZ80 plus CP/M-80 tools, libraries and examples from `cpm80/` |
 | `cpm86-chkcpmfs.img` | Bootable CP/M-86 checker disk with PIP, STAT and CHKCPMFS |
 
 **720K / 1.44M — native support**
 
 | Image | Contents |
 | --- | --- |
-| `cpm86-720-at.img` | Full command set including DCOPY/DCOMP/DFORM + dev toolchain, AT-compatible clock |
+| `cpm86-720-at.img` | Full command set including RUNZ80 and DCOPY/DCOMP/DFORM + dev toolchain, AT-compatible clock |
 | `cpm86-1440-at.img` | Same content on 1.44M media |
 
 **CP/M-816 configuration (V20/V30)**

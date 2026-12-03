@@ -829,6 +829,20 @@
     A>REN NEWFILE.DAT = OLDFILE.DAT
     A>REN B:NEWFILE.DAT = OLDFILE.DAT
 
+///1RUNZ80
+    Syntax:
+
+    RUNZ80 [d:]name[.COM] [arguments]
+
+    Explanation:
+
+    Run a CP/M 2.2 COM program using a software Z80 on the 8086 or 8088.
+    The program has a 62 KiB TPA and uses the host OS for file and console I/O.
+
+    Examples:
+
+    B:RUNZ80 A:ASM HELLO
+
 ///1SAVE
     Syntax:
 
