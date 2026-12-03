@@ -1,34 +1,60 @@
 /* RUNZ80 loads a binary COM in guest RAM, then runs until warm boot. */
 #include <ctype.h>
-#include <stdio.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <string.h>
+#include <unistd.h>
 #include "guest.h"
+
+/* Aztec supplies open() but omits its declaration from fcntl.h. */
+extern int open(const char *name, int flags, ...);
+
+/* Use the native descriptors so the command processor can redirect output. */
+static void write_text(int fd, const char *text)
+{
+    write(fd, text, strlen(text));
+}
+
+static void write_char(int fd, int ch)
+{
+    char byte = (char)ch;
+    write(fd, &byte, 1);
+}
+
+static void write_line(const char *text)
+{
+    write_text(STDOUT_FILENO, text);
+    write_text(STDOUT_FILENO, "\r\n");
+}
 
 static const char *load_com(const char *name)
 {
     unsigned char buffer[512];
     unsigned address = COM_BASE;
-    size_t count;
-    FILE *file;
+    int count;
+    int file;
     const char *error = NULL;
 
-    /* Aztec uses "r" for record files. fread preserves all byte values. */
-    file = fopen(name, "r");
-    if (file == NULL)
+    file = open(name, O_RDONLY, 0);
+    if (file < 0)
         return "Cannot open program";
-    while ((count = fread(buffer, 1, sizeof buffer, file)) != 0) {
-        if (count > BDOS_GATE - address) {
+
+    /* Aztec record I/O can return a short count on either EOF or a disk
+     * error. Only the latter sets errno. Keep embedded 1Ah bytes as data. */
+    errno = 0;
+    while ((count = read(file, buffer, sizeof buffer)) > 0 && !errno) {
+        if ((unsigned)count > BDOS_GATE - address) {
             error = "Program exceeds 62 KiB TPA";
             break;
         }
         guest_copy(address, buffer, count);
         address += count;
     }
-    if (ferror(file))
+    if (count < 0 || errno)
         error = "Program read error";
     else if (address == COM_BASE && !error)
         error = "Empty program";
-    fclose(file);
+    close(file);
     return error;
 }
 
@@ -58,32 +84,47 @@ static int program_name(char *name, const char *arg)
     return 1;
 }
 
+/* Preserve the reference core's diagnostic for undefined ED instructions. */
+void unknown_ed(unsigned opcode)
+{
+    static const char digits[] = "0123456789ABCDEF";
+    write_text(STDERR_FILENO, "unknown ED opcode: ");
+    write_char(STDERR_FILENO, digits[(opcode >> 4) & 15]);
+    write_char(STDERR_FILENO, digits[opcode & 15]);
+    write_text(STDERR_FILENO, "\r\n");
+}
+
 int main(int argc, char **argv)
 {
-    z80 cpu;
     char name[15];              /* D:12345678.COM plus terminator */
     const char *error;
 
     if (argc < 2) {
-        puts("Usage: RUNZ80 [d:]program[.COM] [arguments]");
+        write_line("Usage: RUNZ80 [d:]program[.COM] [arguments]");
         return 1;
     }
     if (!program_name(name, argv[1])) {
-        puts("Invalid program name");
+        write_line("Invalid program name");
         return 1;
     }
     error = guest_init(&cpu);
     if (error) {
-        puts(error);
+        write_line(error);
         return 1;
     }
     error = load_com(name);
     if (error) {
-        printf("%s: %s\n", error, name);
+        write_text(STDOUT_FILENO, error);
+        write_text(STDOUT_FILENO, ": ");
+        write_line(name);
         return 1;
     }
     guest_enter();
     for (;;) {
+        if (z80_run()) {
+            error = "Guest halted";
+            break;
+        }
         if (cpu.pc == BDOS_GATE) {
             if (cpu.c == 0)
                 break;
@@ -97,18 +138,22 @@ int main(int argc, char **argv)
                 break;
             guest_bios(&cpu, entry);
         }
-        z80_step(&cpu);
-        if (cpu.halted) {
-            error = "Guest halted";
-            break;
-        }
     }
     guest_leave();
     if (error) {
-        if (cpu.pc == BDOS_GATE)
-            printf("%s %u\n", error, (unsigned)cpu.c);
-        else
-            puts(error);
+        if (cpu.pc == BDOS_GATE) {
+            unsigned n = cpu.c;
+            write_text(STDOUT_FILENO, error);
+            write_char(STDOUT_FILENO, ' ');
+            if (n >= 100)
+                write_char(STDOUT_FILENO, '0' + n / 100);
+            if (n >= 10)
+                write_char(STDOUT_FILENO, '0' + n / 10 % 10);
+            write_char(STDOUT_FILENO, '0' + n % 10);
+            write_text(STDOUT_FILENO, "\r\n");
+        } else {
+            write_line(error);
+        }
         return 1;
     }
     return 0;

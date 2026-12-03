@@ -173,7 +173,7 @@ Original/patched binaries live in `base/`; source builds live in `commands/`. Im
 | `tod` | — (superseded) | New, CP/M-86 rewrite |
 | `atinit` | Imported from [cpm86-hacking](https://github.com/tsupplis/cpm86-hacking) | — |
 | `asm80` | — | Adapted from CP/M-80 2.2 and translated using XLT86 |
-| `runz80` | — | Software Z80 for CP/M 2.2 COM programs, shared Aztec C source |
+| `runz80` | — | Software Z80 for CP/M 2.2 COM programs, Aztec C and 8086 assembly |
 | `hexcom` | — | HEXCOM 3.00-compatible C from [tpzasm](https://github.com/johnsonjh/tpzasm) |
 
 [MSUB](https://github.com/tsupplis/cpm86-menu) provides a configurable menu-based and reentrant replacement for SUBMIT.

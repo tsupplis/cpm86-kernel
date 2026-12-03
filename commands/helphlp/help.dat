@@ -836,8 +836,7 @@
 
     Explanation:
 
-    Run a CP/M 2.2 COM program using a software Z80 on the 8086 or 8088.
-    The program has a 62 KiB TPA and uses the host OS for file and console I/O.
+    Run a Z80 CP/M 2.2 program on the 8086/8088 with a TPA of 62K.
 
     Examples:
 

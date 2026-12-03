@@ -38,6 +38,7 @@ def exercise(work, pce, prelim, assembler):
     discard = ["0:" + name for name in listing if name not in ("0:", keep)]
     run(work, "cpmrm", "-f", "ccpm86-320", "logical", *discard)
     fixture(work, "smoke", (HERE / "smoke.asm").read_text())
+    fixture(work, "block", (HERE / "block.asm").read_text())
     fixture(work, "page", (HERE / "page.asm").read_text())
     fixture(work, "search", (HERE / "search.asm").read_text())
     fixture(work, "random", (HERE / "random.asm").read_text())
@@ -67,7 +68,7 @@ def exercise(work, pce, prelim, assembler):
     (work / "empty.com").touch()
     names = ["smoke.com", "fileio.com", "args.com", "page.com", "input.dat", "limit.com", "large.com", "empty.com"]
     names.extend(["search.com", "find1.key", "find2.key", "random.com", "random.dat"])
-    names.extend(["biosdisk.com", "bdos.com", "biosio.com", "before.dat"])
+    names.extend(["block.com", "biosdisk.com", "bdos.com", "biosio.com", "before.dat"])
     if prelim:
         shutil.copy(prelim, work / "prelim.com")
         names.append("prelim.com")
@@ -111,7 +112,7 @@ def exercise(work, pce, prelim, assembler):
             m.wait("DIRECTORY SEARCH OK", prompt=True)
             m.command("runz80 random")
             m.wait("RANDOM I/O OK", prompt=True)
-            for name, marker in (("smoke", "Z80 SMOKE OK"), ("empty", "Empty program"),
+            for name, marker in (("smoke", "Z80 SMOKE OK"), ("block", "Z80 BLOCK OK"), ("empty", "Empty program"),
                                  ("large", "Program exceeds 62 KiB TPA"), ("limit", "LIMIT OK")):
                 m.command("runz80 " + name)
                 m.wait(marker, prompt=True)

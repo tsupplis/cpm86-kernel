@@ -9,15 +9,16 @@ with 640 KiB of RAM. The 128 KiB profile reported insufficient memory.
     RUNZ80 [d:]program[.COM] [arguments]
 
 Each process has its own 64 KiB EXTRA group. The guest image starts at 0100h
-and can reach F8FFh (496 records, 62 KiB). The native interpreter, C runtime
-and native stack are outside this group.
+and can reach F8FFh (496 records, 62 KiB). The interpreter code lives in
+CODE. Its native data, Aztec heap and stack share a separate 8 KiB DATA group.
 
 | Source | Responsibility |
 | --- | --- |
-| `z80.c`, `z80.h` | Instruction execution, registers and memory/port callbacks |
+| `zcore.asm` | 8086 instruction interpreter and process-private Z80 registers |
 | `cmdtail.c` | Counted command tail and default FCBs at 005Ch and 006Ch |
 | `runz80.c` | Filename, binary image loading and guest execution loop |
-| `cpm86.c` | EXTRA group access, page zero, console and FCB services, DMA ownership |
+| `guest.c` | EXTRA group access, page zero, console and FCB services, DMA ownership |
+| `bdgate.asm` | Native BDOS interrupt call and register return to the C backend |
 
 The CP/M 2.2 BDOS interface covers functions 0–37 and 40. Version returns
 22h. Console and file calls use native BDOS. Disk parameter and allocation
@@ -45,11 +46,38 @@ Pass optional guest programs through `TEST_ARGS`:
 - `--assembler /path/to/asm.com` runs Digital Research ASM 2.0 and verifies
   that it replaces an existing HEX file with the expected object code.
 
-## CPU source
+Run `make -C commands/runz80 check-cpu` for 12,896 single-instruction
+comparisons against the archived CCP/M C core (commit `b2cf11c`). Source archives and
+shallow clones can set `Z80_REF` to a directory containing that revision’s `z80.c` and
+`z80.h`. The cases cover all seven opcode
+families, register and memory results, flags, and address wraparound.
 
-The core is adapted from Nicolas Allemand's MIT-licensed
+For the full ZEX instruction vectors, run the following with Frank Cringle’s
+pinned exerciser images. The release CPU executes the original Z80 register
+setup, instruction and state capture. An 8086 test driver enumerates the
+vectors and compares each group with its original expected CRC.
+
+    make -C commands/runz80 check-zex-vectors ZEX_DIR=/path/to/roms
+
+The long PCE regressions run Frank Cringle’s original exerciser images
+against the packaged RUNZ80. Set `ZEX_DIR` to the directory containing
+the two upstream `.cim` files.
+
+    make -C commands/runz80 check-zexdoc ZEX_DIR=/path/to/roms
+    make -C commands/runz80 check-zexall ZEX_DIR=/path/to/roms
+
+`check-zex` runs both. Each suite must report all 67 CRC groups as OK,
+print `Tests complete` and return to TMP. The default timeout is 86,400
+seconds per suite and can be overridden with `ZEX_TIMEOUT`.
+
+## CPU core
+
+The assembly interpreter keeps one fixed register block in each process’s
+DATA group. During dispatch, SI holds the guest PC and ES addresses guest
+RAM. The C bridge accesses the public register prefix at BDOS and BIOS gates.
+The guest and interpreter use separate stacks. RUNZ80 models a CP/M
+application CPU without virtual interrupts or instruction-cycle accounting.
+
+The assembly core was translated from the CCP/M port of Nicolas Allemand’s
 [superzazu/z80 at d64fe10](https://github.com/superzazu/z80/tree/d64fe10a2274e5e40019b1086bf7d8990cbc5f23).
-The local port uses C89 declaration syntax, Aztec's fixed-width integer
-header, integer booleans and explicit byte/word conversions for 16-bit
-arithmetic. The compiler's switch table is enlarged for the 256-opcode
-decoder. The original copyright and permission notice is in [LICENSE.md](LICENSE.md).
+Its original notice is in [LICENSE.md](LICENSE.md).
