@@ -38,7 +38,7 @@ BASICTOOLS = dev/pbasic.cmd dev/cbas86.cmd dev/crun86.cmd dev/mbasic86.cmd
 DEVTOOLS   = $(DRTOOLS) $(BASICTOOLS)
 EXTTOOLS   = $(DFORM) $(DCOPY) $(DCOMP)
 CHKCPMFS   = $(CMDDIR)/chkcpmfs/chkcpmfs.cmd
-RUNZ80_FILES = $(CMDDIR)/runz80/runz80.cmd $(CMDDIR)/runz80/LICENSE.md
+RUNZ80 = $(CMDDIR)/runz80/runz80.cmd
 CPM80FILES = $(wildcard cpm80/*)
 
 DIST_DISKS = cpm86-8080.img cpm86-320.img cpm86-320-at.img cpm86-exp-320-at.img cpm86-exp-320.img cpm86-320-dev.img \
@@ -60,8 +60,8 @@ EXPASM     = $(ASM86) $(DDT86) $(GENCMD) $(GENDEF)
 
 STOCKTOOLS = $(CORETOOLS) $(ASMTOOLS) $(DEVTOOLS) $(EXTTOOLS)
 EXPTOOLS   = $(EXPCORE) $(EXPASM) $(DEVTOOLS) $(EXTTOOLS)
-ALLTOOLS = $(STOCKTOOLS) $(CHKCPMFS) $(RUNZ80_FILES)
-EXPALLTOOLS = $(EXPTOOLS) $(CHKCPMFS) $(RUNZ80_FILES)
+ALLTOOLS = $(STOCKTOOLS) $(CHKCPMFS) $(RUNZ80)
+EXPALLTOOLS = $(EXPTOOLS) $(CHKCPMFS) $(RUNZ80)
 
 # Build
 
@@ -273,7 +273,7 @@ cpm86-320-dev.img: commands Makefile diskdefs tools/mk320.py tools/cpm86twist.py
 cpm86-8080.img: commands $(CPM80FILES) Makefile diskdefs tools/mk320.py tools/cpm86twist.py cpm80/
 	python3 tools/mk320.py $@.wrk --format cpm86-320 \
 	    --boot commands/dskmaint/bootsect.bin --loader commands/dskmaint/loader.bin
-	cpmcp -f cpm86-320 $@.wrk $(CPM80FILES) $(RUNZ80_FILES) 0:
+	cpmcp -f cpm86-320 $@.wrk $(CPM80FILES) $(RUNZ80) 0:
 	cpmls -F -f cpm86-320 $@.wrk '0:*.*'
 	$(TWIST) twist $@.wrk $@
 	rm -f $@.wrk

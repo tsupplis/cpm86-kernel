@@ -52,4 +52,4 @@ The core is adapted from Nicolas Allemand's MIT-licensed
 The local port uses C89 declaration syntax, Aztec's fixed-width integer
 header, integer booleans and explicit byte/word conversions for 16-bit
 arithmetic. The compiler's switch table is enlarged for the 256-opcode
-decoder. The original copyright and permission notice is in [LICENSE.md](LICENSE.md), included alongside the command on disk.
+decoder. The original copyright and permission notice is in [LICENSE.md](LICENSE.md).
