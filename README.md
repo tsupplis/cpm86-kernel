@@ -267,11 +267,14 @@ A dash indicates an unverified version; not every program or option has been reg
 
 | Tool | Product | Version | Vendor |
 | --- | --- | --- | --- |
-| `asm.com` | CP/M 8080 Assembler | 2.0 | Digital Research |
-| `mac.com` | Macro Assembler | 2.0 | Digital Research |
-| `ddt.com` | Dynamic Debugging Tool | 2.2 | Digital Research |
+| `asm80.com` | CP/M 8080 Assembler | 2.0 | Digital Research |
+| `mac80.com` | Macro Assembler | 2.0 | Digital Research |
+| `rmac80.com` | Relocating Macro Assembler | 1.1 | Digital Research |
+| `ddt80.com` | Dynamic Debugging Tool | 2.2 | Digital Research |
+| `sid80.com` | Symbolic Instruction Debugger | 1.4 | Digital Research |
 | `load.com` | Intel HEX to COM Loader | — | Digital Research |
-| `link.com` | Linkage Editor | 1.31 | Digital Research |
+| `link80.com` | Linkage Editor | 1.31 | Digital Research |
+| `lib80.com` | Relocatable Library Manager | 1.1 | Digital Research |
 | `msm80.com` | Macro-80 Assembler | 3.44 | Microsoft |
 | `msl80.com` | LINK-80 Linker | 3.44 | Microsoft |
 | `mslib80.com` | Library Manager | —3.44| Microsoft |
