@@ -406,6 +406,20 @@
     A>DIR PROG???.H86
     A>DIR PROGRAM.*
 
+///1DREDIX
+    Syntax:
+
+    DREDIX {filename}
+    Starts the DR EDIX full-screen text editor. Alt-H or F7 opens its help;
+    Alt-W writes the file and Alt-X exits. Ctrl-F/Ctrl-B move through lessons.
+
+    Explanation:
+
+    HELP.EDX supplies help screens; LSN.EDX supplies the interactive tutorial.
+    Both are packaged with DREDIX.CMD. Select that disk as the current drive:
+    the editor looks on the current drive, then A:, for its data files.
+    These files are separate from the system HELP.HLP database.
+
 ///1DSKMAINT
     Syntax:
 

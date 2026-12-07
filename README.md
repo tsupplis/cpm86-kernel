@@ -5,7 +5,11 @@ CP/M-86 and CP/M-816 1.1 kernels and commands for IBM PC/XT, emulators, V20 MBC 
 On an 8086 or 8088, or for programs that use Z80 instructions, `RUNZ80 NAME.COM`
 runs CP/M 2.2 software with a 62 KiB TPA. Software emulation is slower than
 hardware 8080 execution on a V20/V30. File and console calls use native
-CP/M-86 services. [RUNZ80](commands/runz80/README.md)
+CP/M-86 services.
+
+Use `.zpm` to distinguish a Z80 program from a `.com` with the same base name.
+`RUNZ80 NAME` tries `NAME.ZPM` first and falls back to `NAME.COM` if absent.
+An explicit extension, as in `RUNZ80 NAME.COM`, selects only that file. [RUNZ80](commands/runz80/README.md)
 
 The CP/M-86 cross development toolkit [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) is used for building kernels, tools and distribution.
 
@@ -16,7 +20,7 @@ The CP/M-86 cross development toolkit [cpm86-crossdev](https://github.com/tsuppl
 | **Standalone CP/M-80** | On a NEC V20/V30 PC, the same CP/M-86 loader can boot CP/M-80 2.2 in 8080 mode. The add-on includes an optional boot selector for choosing between CP/M-80 and your own CP/M-86 kernel. [cpm80-kernel boot options](https://github.com/tsupplis/cpm80-kernel#boot) |
 | Development tools | DR development chain, DR & Microsoft BASIC, native ASM80/HEXCOM and a separate CP/M-80 tools disk |
 | **Y2K** fixes | Correct year-2000 leap handling, optional BIOS RTC date initialization and a 1980–2079 display window |
-| Usability and bug fixes | command-line editing and recall (EXP only), enhanced SUBMIT, configuration tools, disk maintenance and filesystem checking |
+| Usability and bug fixes | DREDIX full-screen text editor, command-line editing and recall (EXP only), enhanced SUBMIT, configuration tools, disk maintenance and filesystem checking |
 | Reliability | CP/M-816 loader and memory-failure safeguards (EXP); safer floppy relogin in both PC BIOSes and cross-drive reset protection in EXP; regression-tested disk changes, I/O retries and program recovery, with fixed interfaces preserved |
 | Storage | 320K distributions, native **720K/1.2M/1.44M** support in both BIOSes (compatible with 144FEAT2, no need for specific bootloader), and CP/M hard-disk volumes up to **31.5 MiB** (Native Replacement for CVV) |
 | Coherent Ecosystem | Z80 software emulation or VCPM hardware 8080 execution with normal CP/M-86, from [cpm86-ports](https://github.com/tsupplis/cpm86-ports/tree/main/cpu). See for other sister projects at the end of this document |
@@ -159,6 +163,7 @@ Original/patched binaries live in `base/`; source builds live in `commands/`. Im
 | `dcopy` | — | Copy 160/180/320/360K CP/M or FAT media |
 | `ddt86` | Original | CCP/M-86 3.1 port |
 | `dform` | — | Command-line formatter using DSKMAINT's boot sector and loader |
+| [`dredix`](commands/dredix/) | — | Full-screen text editor shared with Concurrent CP/M-86. F7 opens help, Alt-W saves, and Alt-X exits. |
 | `dskmaint` | Updated 1.0→1.3N | Reconstructed CP/M-86 source |
 | `ed` | DR-patched | CCP/M-86 3.1 port |
 | `function` | Original | Reconstructed CP/M-86 source |
@@ -292,31 +297,33 @@ Libraries: `baslib.rel`, `obslib.rel`. Examples: `hello.mac`,
 
 Images use source-built tools. CP/M-816 configuration images boot `cpmexp.sys` (CP/M-86 on Intel CPUs); other bootable images use `cpm.sys`.
 
+All standard and EXP system disks include `dredix.cmd`, `help.edx` (F7 help) and `lsn.edx` (tutorial). For disk maintenance on a 320K or 720K system, use `cpm86-chkcpmfs.img`. Both 1.44M system disks also carry the maintenance tools.
+
 **320K double-sided**
 
 | Image | Contents |
 | --- | --- |
-| `cpm86-320.img` | Bootable core + assembler tools + DCOPY/DCOMP/DFORM |
+| `cpm86-320.img` | Bootable core, assembler tools and DREDIX |
 | `cpm86-320-at.img` | Same commands, AT-compatible clock |
-| `cpm86-exp-320.img` | Core + assembler tools + DCOPY/DCOMP/DFORM, EXP editor and CP/M-816 on V20/V30 |
+| `cpm86-exp-320.img` | Core, assembler tools, DREDIX, EXP command-line editing and CP/M-816 on V20/V30 |
 | `cpm86-exp-320-at.img` | Same commands and AT clock, EXP editor and CP/M-816 on V20/V30 |
 | `cpm86-320-dev.img` | Digital Research dev tools + BASIC development |
 | `cpm86-8080.img` | RUNZ80 plus CP/M-80 tools, libraries and examples from `cpm80/` |
-| `cpm86-chkcpmfs.img` | Bootable CP/M-86 checker disk with PIP, STAT and CHKCPMFS |
+| `cpm86-chkcpmfs.img` | Bootable maintenance disk with CHKCPMFS, DFORM, DCOPY, DCOMP, HDMAINT, PIP and STAT |
 
 **720K / 1.44M — native support**
 
 | Image | Contents |
 | --- | --- |
-| `cpm86-720-at.img` | Full command set including RUNZ80 and DCOPY/DCOMP/DFORM + dev toolchain, AT-compatible clock |
-| `cpm86-1440-at.img` | Same content on 1.44M media |
+| `cpm86-720-at.img` | Core, DREDIX, RUNZ80, CHKCPMFS, development tools and AT-compatible clock |
+| `cpm86-1440-at.img` | Same as the corresponding 720K disk, plus DFORM, DCOPY, DCOMP and HDMAINT |
 
 **CP/M-816 configuration (V20/V30)**
 
 | Image | Contents |
 | --- | --- |
-| `cpm86-exp-720-at.img` | CP/M-816-capable `cpmexp.sys` + full command set + dev toolchain |
-| `cpm86-exp-1440-at.img` | Same content on 1.44M media |
+| `cpm86-exp-720-at.img` | CP/M-816-capable `cpmexp.sys`, DREDIX, RUNZ80, CHKCPMFS and development tools |
+| `cpm86-exp-1440-at.img` | Same as the corresponding 720K disk, plus DFORM, DCOPY, DCOMP and HDMAINT |
 
 | Image constraint | Detail |
 | --- | --- |

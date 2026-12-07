@@ -1,4 +1,4 @@
-/* BDOS console backend for Concurrent CP/M-86 3.1.
+/* BDOS display for the IBM PC CP/M-86 and Concurrent CP/M-86 consoles.
  * All screen storage belongs to this process; no XIOS pointers or calls.
  */
 #include "stdio.h"
@@ -15,14 +15,23 @@ BOOLEAN VDtrapon, VDsaveon, VDhalfscroll, VDterm, VDhold;
 static BYTE cells[1920], attrs[1920], dirty[24];
 static WORD currow = 1, curcol = 1, saverow = 1, savecol = 1;
 static WORD attrib, saved_mode, saved_delim;
-static BOOLEAN active;
+static BOOLEAN active, pc_display;
 extern WORD __cpmrv; /* full AX result; __BDOS itself returns only AL */
 
 static VOID
 bdos_conout(s)
 BYTE *s;
 {
-    __BDOS(9, s);
+    WORD c;
+    if (pc_display) {
+        while (*s) {
+            c = *s++ & 255;
+            /* FE and FF are input selectors on function 6. */
+            __BDOS(c >= 0xfe ? 2 : 6, c);
+        }
+    } else {
+        __BDOS(9, s);
+    }
 }
 
 static VOID
@@ -148,7 +157,9 @@ VOID
 VDclear()
 {
     WORD i;
-    bdos_conout("\033z\033E\033w");
+    if (pc_display) attribute(Vnorm);
+    else bdos_conout("\033z");
+    bdos_conout("\033E\033w");
     for (i = 0; i < 1920; i++) {
         cells[i] = ' ';
         attrs[i] = Vnorm;
@@ -208,10 +219,10 @@ TCURSIZE size;
 	case C_LITTLE:
 	case C_UNNORM:
 	case C_HALF:
-		bdos_conout("e");
+		bdos_conout(pc_display ? "\033m" : "\033e");
 		break;
 	case C_OFF:
-		bdos_conout("f");
+		bdos_conout(pc_display ? "\033n" : "\033f");
 	}
 }
 
@@ -417,13 +428,17 @@ VDgo()
 
 
 VOID
-VDinit()
+VDinit(pc)
+BOOLEAN pc;
 {
-    __BDOS(109, 0xffff);
-    saved_mode = __cpmrv;
-    saved_delim = __BDOS(110, 0xffff);
-    __BDOS(109, saved_mode | 4); /* raw output: preserve graphics and ESC */
-    __BDOS(110, 0);
+    pc_display = pc;
+    if (!pc_display) {
+        __BDOS(109, 0xffff);
+        saved_mode = __cpmrv;
+        saved_delim = __BDOS(110, 0xffff);
+        __BDOS(109, saved_mode | 4); /* raw output: preserve graphics and ESC */
+        __BDOS(110, 0);
+    }
     active = TRUE;
     TOTLINES = 24;
     NARROW = FALSE;
@@ -440,9 +455,14 @@ VOID
 VDfinish()
 {
     if (active) {
-        bdos_conout("\033z\033v\033e");
-        __BDOS(110, saved_delim);
-        __BDOS(109, saved_mode);
+        if (pc_display) {
+            attribute(Vnorm);
+            bdos_conout("\033v\033m");
+        } else {
+            bdos_conout("\033z\033v\033e");
+            __BDOS(110, saved_delim);
+            __BDOS(109, saved_mode);
+        }
         active = FALSE;
     }
 }

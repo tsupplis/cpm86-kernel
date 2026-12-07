@@ -3,6 +3,8 @@
 #include "common.h"
 
 static WORD pending;
+static BOOLEAN pc_keyboard;
+extern WORD ROMKEY();  /* INT 16h returns scan code in AH, ASCII in AL. */
 
 BYTE
 VKgetkey()
@@ -15,6 +17,12 @@ VKgetkey()
                            44,45,46,47,48,49,50};
     if (pending) {
         c = pending; pending = 0;
+        return(c);
+    }
+    if (pc_keyboard) {
+        scan = ROMKEY();
+        c = scan & 255;
+        if (c == 0) pending = (scan >> 8) & 255;
         return(c);
     }
     do { c = __BDOS(6, 0xfd) & 255; } while (c == 0);
@@ -33,15 +41,19 @@ VKgetkey()
 }
 
 VOID
-VKinit()
+VKinit(pc)
+BOOLEAN pc;
 {
+    pc_keyboard = pc;
     pending = 0;
+    if (pc_keyboard) return;
     __BDOS(6, 27); __BDOS(6, '6'); /* disable PFK expansion */
 }
 
 VOID
 VKfin()
 {
+    if (pc_keyboard) return;
     __BDOS(6, 27); __BDOS(6, '7'); /* restore normal console keys */
     pending = 0;
 }

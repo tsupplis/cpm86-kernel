@@ -29,16 +29,16 @@ DCOMP    = $(CMDDIR)/disk/dcomp.cmd
 TESTSUB  = $(CMDDIR)/submit/testcpm.sub
 DATPFK   = $(CMDDIR)/function/data.pfk
 
-# Content sets shared by every image recipe. The larger (720K/1.44M) images
-# take everything; the 320K images take subsets.
+# The maintenance disk and 1.44M system disks carry the disk utilities.
 ASMTOOLS   = $(ASM86) $(DDT86) $(GENCMD) $(GENDEF)
 DRTOOLS    = dev/rasm86.cmd dev/link86.cmd dev/lib86.cmd dev/xref86.cmd \
              dev/sid86.cmd
 BASICTOOLS = dev/pbasic.cmd dev/cbas86.cmd dev/crun86.cmd dev/mbasic86.cmd
 DEVTOOLS   = $(DRTOOLS) $(BASICTOOLS)
-EXTTOOLS   = $(DFORM) $(DCOPY) $(DCOMP)
+MAINTTOOLS = $(DFORM) $(DCOPY) $(DCOMP) $(HDMAINT)
 CHKCPMFS   = $(CMDDIR)/chkcpmfs/chkcpmfs.cmd
 RUNZ80 = $(CMDDIR)/runz80/runz80.cmd
+DREDIX = $(addprefix $(CMDDIR)/dredix/,dredix.cmd help.edx lsn.edx)
 CPM80FILES = $(wildcard cpm80/*)
 
 DIST_DISKS = cpm86-8080.img cpm86-320.img cpm86-320-at.img cpm86-exp-320-at.img cpm86-exp-320.img cpm86-320-dev.img \
@@ -46,8 +46,7 @@ DIST_DISKS = cpm86-8080.img cpm86-320.img cpm86-320-at.img cpm86-exp-320-at.img 
     cpm86-720-at.img cpm86-exp-720-at.img
 
 # Tools that are the same whichever kernel the image carries.
-SHARED     = $(SETUP) $(HDMAINT) \
-             $(CONFIG) $(PRINT)
+SHARED     = $(SETUP) $(CONFIG) $(PRINT) $(DREDIX)
 
 CORETOOLS  = $(PIP) $(STAT) $(SUBMIT) $(ED) $(FUNCTION) \
              $(HELP) $(ASSIGN) $(MFORM) \
@@ -58,8 +57,8 @@ EXPCORE    = $(PIP) $(STAT) $(SUBMIT) $(ED) $(HELP) $(TOD) $(ASSIGN) \
              $(DATPFK)
 EXPASM     = $(ASM86) $(DDT86) $(GENCMD) $(GENDEF)
 
-STOCKTOOLS = $(CORETOOLS) $(ASMTOOLS) $(DEVTOOLS) $(EXTTOOLS)
-EXPTOOLS   = $(EXPCORE) $(EXPASM) $(DEVTOOLS) $(EXTTOOLS)
+STOCKTOOLS = $(CORETOOLS) $(ASMTOOLS) $(DEVTOOLS)
+EXPTOOLS   = $(EXPCORE) $(EXPASM) $(DEVTOOLS)
 ALLTOOLS = $(STOCKTOOLS) $(CHKCPMFS) $(RUNZ80)
 EXPALLTOOLS = $(EXPTOOLS) $(CHKCPMFS) $(RUNZ80)
 
@@ -177,7 +176,7 @@ cpm86-1440-at.img: commands cpm.sys Makefile diskdefs tools/cpm86cfgsec.py
 	python3 tools/cpm86cfgsec.py $@.wrk atinit
 	cpmcp -T raw -f cpm86-1440 $@.wrk cpm.sys 0:CPM.SYS
 	cpmcp -T raw -f cpm86-1440 $@.wrk extra/atinit.cmd 0:ATINIT.CMD
-	cpmcp -T raw -f cpm86-1440 $@.wrk $(ALLTOOLS) 0:
+	cpmcp -T raw -f cpm86-1440 $@.wrk $(ALLTOOLS) $(MAINTTOOLS) 0:
 	cpmls -T raw -F -f cpm86-1440 $@.wrk '0:*.*'
 	mv $@.wrk $@
 
@@ -203,7 +202,7 @@ cpm86-exp-1440-at.img: commands cpmexp.sys Makefile diskdefs tools/cpm86cfgsec.p
 	python3 tools/cpm86cfgsec.py $@.wrk atinit
 	cpmcp -T raw -f cpm86-1440 $@.wrk cpmexp.sys 0:CPM.SYS
 	cpmcp -T raw -f cpm86-1440 $@.wrk extra/atinit.cmd 0:ATINIT.CMD
-	cpmcp -T raw -f cpm86-1440 $@.wrk $(EXPALLTOOLS) 0:
+	cpmcp -T raw -f cpm86-1440 $@.wrk $(EXPALLTOOLS) $(MAINTTOOLS) 0:
 	cpmls -T raw -F -f cpm86-1440 $@.wrk '0:*.*'
 	mv $@.wrk $@
 
@@ -227,7 +226,7 @@ cpm86-320-at.img: commands cpm.sys Makefile diskdefs tools/mk320.py tools/cpm86t
 	python3 tools/cpm86cfgsec.py $@.wrk atinit
 	cpmcp -f cpm86-320 $@.wrk cpm.sys 0:CPM.SYS
 	cpmcp -f cpm86-320 $@.wrk extra/atinit.cmd 0:ATINIT.CMD
-	cpmcp -f cpm86-320 $@.wrk $(CORETOOLS) $(ASMTOOLS) $(EXTTOOLS) 0:
+	cpmcp -f cpm86-320 $@.wrk $(CORETOOLS) $(ASMTOOLS) 0:
 	cpmls -F -f cpm86-320 $@.wrk '0:*.*'
 	$(TWIST) twist $@.wrk $@
 	rm -f $@.wrk
@@ -239,7 +238,7 @@ cpm86-exp-320-at.img: commands cpmexp.sys Makefile diskdefs tools/mk320.py tools
 	python3 tools/cpm86cfgsec.py $@.wrk atinit
 	cpmcp -f cpm86-320 $@.wrk cpmexp.sys 0:CPM.SYS
 	cpmcp -f cpm86-320 $@.wrk extra/atinit.cmd 0:ATINIT.CMD
-	cpmcp -f cpm86-320 $@.wrk $(CORETOOLS) $(ASMTOOLS) $(EXTTOOLS) 0:
+	cpmcp -f cpm86-320 $@.wrk $(CORETOOLS) $(ASMTOOLS) 0:
 	cpmls -F -f cpm86-320 $@.wrk '0:*.*'
 	$(TWIST) twist $@.wrk $@
 	rm -f $@.wrk
@@ -248,7 +247,7 @@ cpm86-320.img: commands cpm.sys Makefile diskdefs tools/mk320.py tools/cpm86twis
 	python3 tools/mk320.py $@.wrk --format cpm86-320 \
 	    --boot commands/dskmaint/bootsect.bin --loader commands/dskmaint/loader.bin
 	cpmcp -f cpm86-320 $@.wrk cpm.sys 0:CPM.SYS
-	cpmcp -f cpm86-320 $@.wrk $(CORETOOLS) $(ASMTOOLS) $(EXTTOOLS) 0:
+	cpmcp -f cpm86-320 $@.wrk $(CORETOOLS) $(ASMTOOLS) 0:
 	cpmls -F -f cpm86-320 $@.wrk '0:*.*'
 	$(TWIST) twist $@.wrk $@
 	rm -f $@.wrk
@@ -257,7 +256,7 @@ cpm86-exp-320.img: commands cpmexp.sys Makefile diskdefs tools/mk320.py tools/cp
 	python3 tools/mk320.py $@.wrk --format cpm86-320 \
 	    --boot commands/dskmaint/bootsect.bin --loader commands/dskmaint/loader.bin
 	cpmcp -f cpm86-320 $@.wrk cpmexp.sys 0:CPM.SYS
-	cpmcp -f cpm86-320 $@.wrk $(CORETOOLS) $(ASMTOOLS) $(EXTTOOLS) 0:
+	cpmcp -f cpm86-320 $@.wrk $(CORETOOLS) $(ASMTOOLS) 0:
 	cpmls -F -f cpm86-320 $@.wrk '0:*.*'
 	$(TWIST) twist $@.wrk $@
 	rm -f $@.wrk
@@ -282,7 +281,7 @@ cpm86-chkcpmfs.img: commands cpm.sys Makefile diskdefs tools/mk320.py tools/cpm8
 	python3 tools/mk320.py $@.wrk --format cpm86-320 \
 	    --boot commands/dskmaint/bootsect.bin --loader commands/dskmaint/loader.bin
 	cpmcp -f cpm86-320 $@.wrk cpm.sys 0:CPM.SYS
-	cpmcp -f cpm86-320 $@.wrk $(PIP) $(STAT) $(CHKCPMFS) 0:
+	cpmcp -f cpm86-320 $@.wrk $(PIP) $(STAT) $(CHKCPMFS) $(MAINTTOOLS) 0:
 	cpmls -F -f cpm86-320 $@.wrk '0:*.*'
 	$(TWIST) twist $@.wrk $@
 	rm -f $@.wrk
