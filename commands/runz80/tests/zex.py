@@ -29,7 +29,7 @@ def exercise(work, pce, name, image, groups, timeout):
         raise ValueError("Rebuild the tools image to test the current RUNZ80.CMD")
     run(work, "cpmcp", "-f", "ccpm86-320", "logical", image, "0:" + name + ".com")
     run(work, sys.executable, twist, "twist", "logical", "ccpmtools.img")
-    write_config(work, "8088")
+    write_config(work, "8088", speed=24)
     deadline = time.monotonic() + timeout
     with subprocess.Popen([pce, "-c", "test.cfg", "-t", "null", "-g", "vga"],
                           cwd=work, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,

@@ -23,6 +23,14 @@ def check(send, screen):
                 return
         raise AssertionError((expected, last))
 
+    full = ';' + 'x' * 125 + 'z'
+    text(full + 'q')
+    current(full)
+    key('Backspace')
+    text('b')
+    current(full[:-1] + 'b')
+    key('Return')
+    current('')
     key('Down')
     current('')
     text(';ac')

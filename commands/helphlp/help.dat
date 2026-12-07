@@ -832,11 +832,13 @@
 ///1RUNZ80
     Syntax:
 
-    RUNZ80 [d:]name[.COM] [arguments]
+    RUNZ80 [d:]name[.ZPM|.COM] [arguments]
 
     Explanation:
 
     Run a Z80 CP/M 2.2 program on the 8086/8088 with a TPA of 62K.
+    A bare name tries .ZPM first, then .COM. An explicit extension
+    selects that file.
 
     Examples:
 

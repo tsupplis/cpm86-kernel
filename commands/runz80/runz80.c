@@ -27,7 +27,7 @@ static void write_line(const char *text)
     write_text(STDOUT_FILENO, "\r\n");
 }
 
-static const char *load_com(const char *name)
+static const char *load_com(char *name)
 {
     unsigned char buffer[512];
     unsigned address = COM_BASE;
@@ -35,7 +35,19 @@ static const char *load_com(const char *name)
     int file;
     const char *error = NULL;
 
-    file = open(name, O_RDONLY, 0);
+    /* Resolve an omitted extension on the supplied drive. Once opened,
+     * a bad image reports its own load error without trying another file. */
+    if (!strchr(name, '.')) {
+        char *extension = name + strlen(name);
+        strcpy(extension, ".ZPM");
+        file = open(name, O_RDONLY, 0);
+        if (file < 0 && errno == ENOENT) {
+            strcpy(extension, ".COM");
+            file = open(name, O_RDONLY, 0);
+        }
+    } else {
+        file = open(name, O_RDONLY, 0);
+    }
     if (file < 0)
         return "Cannot open program";
 
@@ -73,14 +85,17 @@ static int program_name(char *name, const char *arg)
     n = strcspn(stem, ".");
     if (n == 0 || n > 8 || strpbrk(stem, "*?:/\\ ;,=[]<>"))
         return 0;
-    if (stem[n] && (strlen(stem + n) != 4 ||
-        toupper((unsigned char)stem[n+1]) != 'C' ||
-        toupper((unsigned char)stem[n+2]) != 'O' ||
-        toupper((unsigned char)stem[n+3]) != 'M'))
+    if (stem[n] && strlen(stem + n) != 4)
         return 0;
     strcpy(name, arg);
-    if (!stem[n])
-        strcat(name, ".COM");
+    if (stem[n]) {
+        char *ext = strchr(name, '.') + 1;
+        char *p;
+        for (p = ext; *p; ++p)
+            *p = toupper((unsigned char)*p);
+        if (strcmp(ext, "ZPM") && strcmp(ext, "COM"))
+            return 0;
+    }
     return 1;
 }
 
@@ -100,7 +115,7 @@ int main(int argc, char **argv)
     const char *error;
 
     if (argc < 2) {
-        write_line("Usage: RUNZ80 [d:]program[.COM] [arguments]");
+        write_line("Usage: RUNZ80 [d:]program[.ZPM|.COM] [arguments]");
         return 1;
     }
     if (!program_name(name, argv[1])) {

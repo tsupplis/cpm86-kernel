@@ -71,6 +71,8 @@ validation are in [the patch record](patching/pc816.txt).
 
 ### EXP line editing
 
+The CCP prompt accepts up to 127 characters. At the limit, editing keys still work and Return submits the command.
+
 EXP supports cursor editing and one-line recall on the PC console, on both
 Intel and V20/V30 CPUs. Standard kernels retain their existing input behaviour.
 

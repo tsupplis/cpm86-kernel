@@ -371,7 +371,15 @@ ed_append:
 	cmp	bl,[di]
 	pop	ds
 	jb	ed_again
-	jmp	ed_accept		; retain typed-at-end auto-accept convention
+	; The CCP reads into its resident buffer in the kernel data segment.
+	; Applications retain function 10 completion on the last byte.
+	cmp	di,offset ccp_buffer
+	jne	ed_appfull
+	mov	ax,ds
+	cmp	ax,le_segment
+	je	ed_again
+ed_appfull:
+	jmp	ed_accept
 ed_again:
 	jmp	ed_read
 

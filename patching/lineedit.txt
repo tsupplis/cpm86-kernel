@@ -18,7 +18,8 @@ wrapping, or an incomplete video escape sequence. Input preserves pending
 BDOS characters; output retains tab/control echo, Ctrl-S/C and printer echo.
 
 The caller owns its max/count/data buffer. Acceptance returns the full line;
-ordinary append at capacity retains automatic acceptance. Full recalled or
+the CCP waits for Return at capacity. Application reads retain automatic
+acceptance on a full append. Full recalled or
 middle-inserted lines wait for Return and reject additional input. Zero-size
 buffers return empty without writing data. Recall is length + 127 bytes,
 truncated first at storage and then at the receiving buffer's capacity.

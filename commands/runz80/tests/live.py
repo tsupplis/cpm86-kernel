@@ -69,6 +69,9 @@ def exercise(work, pce, prelim, assembler):
     names = ["smoke.com", "fileio.com", "args.com", "page.com", "input.dat", "limit.com", "large.com", "empty.com"]
     names.extend(["search.com", "find1.key", "find2.key", "random.com", "random.dat"])
     names.extend(["block.com", "biosdisk.com", "bdos.com", "biosio.com", "before.dat"])
+    shutil.copy(work / "block.com", work / "smoke.zpm")
+    (work / "block.zpm").touch()
+    names.extend(["smoke.zpm", "block.zpm"])
     if prelim:
         shutil.copy(prelim, work / "prelim.com")
         names.append("prelim.com")
@@ -92,7 +95,7 @@ def exercise(work, pce, prelim, assembler):
             m = Monitor(proc, work)
             m.wait("A>", prompt="A>")
             m.command("help runz80")
-            assert "RUNZ80 [d:]name[.COM] [arguments]" in m.wait("HELP>", prompt="HELP>")
+            assert "RUNZ80 [d:]name[.ZPM|.COM] [arguments]" in m.wait("HELP>", prompt="HELP>")
             m.send("key Return")
             m.wait("A>", prompt="A>")
             m.command("b:")
@@ -112,7 +115,9 @@ def exercise(work, pce, prelim, assembler):
             m.wait("DIRECTORY SEARCH OK", prompt=True)
             m.command("runz80 random")
             m.wait("RANDOM I/O OK", prompt=True)
-            for name, marker in (("smoke", "Z80 SMOKE OK"), ("block", "Z80 BLOCK OK"), ("empty", "Empty program"),
+            for name, marker in (("b:smoke", "Z80 BLOCK OK"), ("smoke.com", "Z80 SMOKE OK"),
+                                 ("smoke.zpm", "Z80 BLOCK OK"), ("block", "Empty program"),
+                                 ("block.com", "Z80 BLOCK OK"), ("empty", "Empty program"),
                                  ("large", "Program exceeds 62 KiB TPA"), ("limit", "LIMIT OK")):
                 m.command("runz80 " + name)
                 m.wait(marker, prompt=True)

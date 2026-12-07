@@ -6,7 +6,9 @@ build passed instruction, argument and file-copy checks on CP/M-86 1.1
 with 640 KiB of RAM. The 128 KiB profile reported insufficient memory.
 
     make -C commands/runz80
-    RUNZ80 [d:]program[.COM] [arguments]
+    RUNZ80 [d:]program[.ZPM|.COM] [arguments]
+
+A bare name selects .ZPM first, then .COM. An explicit extension selects that file.
 
 Each process has its own 64 KiB EXTRA group. The guest image starts at 0100h
 and can reach F8FFh (496 records, 62 KiB). The interpreter code lives in
