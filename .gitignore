@@ -41,6 +41,7 @@ extra/*.obj
 extra/*.com
 extra/*.tmp
 extra/*.cmd
+!/putexp.lib
 !/pc816.lib
 !/pc816x.lib
 !/lineedit.lib

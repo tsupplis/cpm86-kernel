@@ -20,7 +20,7 @@ The CP/M-86 cross development toolkit [cpm86-crossdev](https://github.com/tsuppl
 | **Standalone CP/M-80** | On a NEC V20/V30 PC, the same CP/M-86 loader can boot CP/M-80 2.2 in 8080 mode. The add-on includes an optional boot selector for choosing between CP/M-80 and your own CP/M-86 kernel. [cpm80-kernel boot options](https://github.com/tsupplis/cpm80-kernel#boot) |
 | Development tools | DR development chain, DR & Microsoft BASIC, native ASM80/HEXCOM and a separate CP/M-80 tools disk |
 | **Y2K** fixes | Correct year-2000 leap handling, optional BIOS RTC date initialization and a 1980–2079 display window |
-| Usability and bug fixes | DREDIX full-screen text editor, command-line editing and recall (EXP only), enhanced SUBMIT, configuration tools, disk maintenance and filesystem checking |
+| Usability and bug fixes | [Console output redirection with PUT](#redirection) (EXP only), DREDIX full-screen text editor, command-line editing and recall (EXP only), enhanced SUBMIT, configuration tools, disk maintenance and filesystem checking |
 | Reliability | CP/M-816 loader and memory-failure safeguards (EXP); safer floppy relogin in both PC BIOSes and cross-drive reset protection in EXP; regression-tested disk changes, I/O retries and program recovery, with fixed interfaces preserved |
 | Storage | 320K distributions, native **720K/1.2M/1.44M** support in both BIOSes (compatible with 144FEAT2, no need for specific bootloader), and CP/M hard-disk volumes up to **31.5 MiB** (Native Replacement for CVV) |
 
@@ -94,6 +94,19 @@ Application Function 10 buffers retain their own limits. Blank/cancelled
 lines preserve recall. Non-PC console routing uses the original editor;
 raw input and SUBMIT behaviour are unchanged. See [patch details](patching/lineedit.txt).
 
+### Redirection
+
+On the expanded CP/M-86 and CP/M-816 kernels, `PUT` redirects BDOS console output from transient programs to a new text file. One log can collect output from several commands. The CCP prompt and directly entered built-ins such as `DIR` stay on screen. Programs that write directly to the BIOS or video memory bypass capture.
+
+```text
+A>PUT BUILD.LOG
+A>ASM86 MYPROG
+A>PUT [E]
+A>TYPE BUILD.LOG
+```
+
+Use a fresh filename to start or switch logs. Add `[A]` to append at the first Ctrl-Z or create the file. The closing bracket in `[A]` and `[E]` is optional. `PUT END` selects a file named `END`. `PUT [E]` writes the final partial record and closes the file. Use `HELP PUT` for the command syntax.
+
 ### Kernel patches
 
 Patch history is in `patching/`; addresses and reserved-space use are in [mapping.md](mapping.md). Fixed interfaces and external consumers are listed in [api.md](api.md). Local edits are marked `Ts:`. Public entry points and existing system-data addresses are preserved.
@@ -153,6 +166,7 @@ Original/patched binaries live in `base/`; source builds live in `commands/`. Im
 
 | Tool | Binary (`base/`) | Source (`commands/`) |
 | --- | --- | --- |
+| `put` (EXP) | — | `put text.log` creates a new log for transient BDOS console output. Prompts and directly entered built-ins stay on screen. `put [e]` closes the log. |
 | `save` (CP/M-816) | — | `save n filename`: save 0–250 pages of 256 bytes from the last normally returned COM, starting at 0100h; existing files are refused |
 | `asm86` | Original | CCP/M-86 3.1 port |
 | `assign` | Original | Reconstructed CP/M-86 source |

@@ -817,6 +817,29 @@
     checks on wildcard copies. Explicit single-file copies bypass those
     checks; A still marks the successfully copied source as archived.
 
+///1PUT
+    Syntax:
+
+    PUT {d:}filename.typ {[A]}
+    PUT [E]
+
+    Explanation:
+
+    On EXP kernels, PUT opens a new log for BDOS console output from
+    transient programs. Choose a filename that does not already exist.
+    Use [A] to append or create. A new filename switches logs.
+    The closing ] is optional. PUT END selects a file named END.
+    The log stays open across commands. The CCP prompt and built-ins
+    such as DIR stay on screen. Direct BIOS and video output bypass PUT.
+    PUT [E] writes the last record and closes the log.
+
+    Examples:
+
+    A>PUT BUILD.LOG
+    A>ASM86 MYPROG
+    A>PUT [E]
+    A>TYPE BUILD.LOG
+
 ///1REN
     Syntax:
 

@@ -672,7 +672,7 @@ CCPLOP:
 	cld
 FEAT144_CCP_STK3:
 	mov	sp,offset STACK
-	call	CRLF
+	call	CMDPROMPT		; same size as original CALL CRLF
 	call	GTDRVN			; get current drive
 	add	al,'A'
 	call	CONOUT
@@ -1276,7 +1276,7 @@ TRNCMG:
 	mov	al,es:5[di]		; get entry offset  XX00H
 	mov	byte ptr CMDPTR+1,al
 	call	CRLF
-	call	STDMAA			; set default DMA address
+	call	CMDREADY		; loaded transient, then set default DMA
 	mov	TRCMOD,0		; Original trace-mode field; initialized to zero.
 	mov	CMBUFF+1,0		; clear command count
 	mov	es,DDMASG
@@ -1397,7 +1397,7 @@ IXRSRT:
 
 MODIRE	db	0		; other side file exist mode  0 not exist
 MODDIR	db	0		; directory mode  0 non-system  1 system file
-CMDHOOK	dw	0		; transient command hook (0 = standard CP/M-86)
+CMDHOOK	dw	0		; EXP dispatch: jump with DX=FCB, call with DX=prompt token
 
 ; Patch area
 
@@ -1411,5 +1411,23 @@ CONWID	equ	024E0h		; max column (conwid in BDOS)
 	cseg
 
 	org	09C0h
+CMDPROMPT:
+	cmp	word ptr CMDHOOK,0
+	jz	CMDCRLF
+	mov	dx,offset PROMPTEVT	; private token, outside command buffer
+	call	word ptr CMDHOOK
+CMDCRLF:
+	jmp	CRLF
+PROMPTEVT db	'[PUTOFF]',0
+
+; DX=0 signals successful native load. Replace the three-byte STDMAA
+; call at launch and finish that DMA setup before entering the program.
+CMDREADY:
+	cmp	word ptr CMDHOOK,0
+	jz	CMDMA
+	xor	dx,dx
+	call	word ptr CMDHOOK
+CMDMA:
+	jmp	STDMAA
 
 	end

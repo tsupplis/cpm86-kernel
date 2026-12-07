@@ -3,8 +3,8 @@
 from pathlib import Path
 import re
 root = Path(__file__).resolve().parents[1]
-symbols = {n: int(v, 16) for v, n in re.findall(r"\b([0-9A-F]{4})\s+([A-Z][A-Z0-9]*)", (root / "ccpexp.sym").read_text())}
-names = {"ccp_hook": "CMDHOOK", "ccp_file": "WKFCB", "ccp_open": "OPENW",
+symbols = {n: int(v, 16) for v, n in re.findall(r"\b([0-9A-F]{4})\s+([A-Z][A-Z0-9_]*)", (root / "ccpexp.sym").read_text())}
+names = {"prompt_evt": "PROMPTEVT", "std_cmd": "TRNCMDSTD", "ccp_hook": "CMDHOOK", "ccp_file": "WKFCB", "ccp_open": "OPENW",
          "ccp_cmd": "TRNCMO", "ccp_error": "COMERR", "ccp_exit": "CCPLOP",
          "ccp_restore": "SLCRDR", "ccp_parse": "GTFNAM", "ccp_parse2": "GTFNAS",
          "ccp_drive": "TDRVNU", "ccp_tail": "PNTCMD", "ccp_buffer": "CMBUFF", "ccp_stack": "STACK"}

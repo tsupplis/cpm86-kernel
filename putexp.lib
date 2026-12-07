@@ -1,0 +1,652 @@
+;-----------------------------------------------------------------------------
+; PUTEXP.LIB - EXP PC BIOS console output capture
+;
+; PUT filename opens a new log. Transient commands share that log until PUT [E].
+; The CCP prompt callback suspends capture while retaining the open FCB and
+; partial record. PUT owns the INT E0h vector only while capture is active.
+;
+; Built into cpmexp.sys by pcbioexp.a86 below FD_END. CCP entry points and
+; work areas come from ccpexp.equ. INITEXT falls through to INITPUT after
+; INIT816 has selected the CPU-specific dispatch target.
+;-----------------------------------------------------------------------------
+
+;-----------------------------------------------------------------------------
+; CCP transient dispatch and prompt callback
+;-----------------------------------------------------------------------------
+
+INITPUT:
+	push	ds
+	push	cs
+	pop	ds
+	mov	ax,word ptr ccp_hook
+	or	ax,ax
+	jnz	PUTBASE
+	mov	ax,offset std_cmd
+PUTBASE:
+	mov	put_next,ax
+	mov	word ptr ccp_hook,offset EXTDISPATCH
+	pop	ds
+	ret
+
+; Recognize unqualified PUT in the CCP's blank-padded FCB name. The word
+; comparisons below match the characters in 8086 little-endian order.
+EXTDISPATCH:
+	or	dx,dx
+	jz	PUTON		; native transient loaded
+	cmp	dx,offset prompt_evt	; private [PUTOFF] token, never the typed FCB
+	jz	PUTPROMPT
+	call	PUTOFF		; chained lookup diagnostics go to the console
+	cmp	byte ptr ccp_drive,0
+	jne	PUTRUN
+	cmp	word ptr ccp_file+1,'UP'
+	jne	PUTRUN
+	cmp	word ptr ccp_file+3,' T'
+	jne	PUTRUN
+	mov	si,offset ccp_file+5
+	mov	cx,4
+PUTNAME:
+	lodsb
+	cmp	al,' '
+	jne	PUTRUN
+	loop	PUTNAME
+	jmp	PUTCOMMAND
+PUTRUN:
+	jmp	word ptr put_next
+
+; Same-size call at the COM launch site preserves bridge entry addresses.
+PUTVECT816:
+	call	PUTON
+	jmp	VECT816
+PUTON:
+	cmp	byte ptr put_state,1
+	jne	PUTRET
+	push	es
+	push	ax
+	push	bx
+	xor	bx,bx
+	mov	es,bx
+	pushf
+	cli
+	mov	bx,380h
+	mov	ax,es:[bx]
+	mov	word ptr put_old,ax
+	mov	ax,es:2[bx]
+	mov	word ptr put_old+2,ax
+	mov	ax,offset PUTINT
+	mov	es:[bx],ax
+	mov	es:2[bx],cs
+	mov	byte ptr put_state,2
+	popf
+	pop	bx
+	pop	ax
+	pop	es
+	ret
+
+; A fatal BDOS error can abandon PUTWRITE without returning a status.
+; Drop the incomplete log before reporting it; repeating I/O on the
+; failed media here could warm-boot again.
+PUTPROMPT:
+	call	PUTOFF
+	cmp	byte ptr put_writing,0
+	je	PUTRET
+	mov	byte ptr put_writing,0
+	mov	byte ptr put_state,0
+	mov	dx,offset put_incomplete
+	mov	cl,9
+	int	224
+	ret
+
+; 0 closed, 1 open, 2 intercepting. Leave the partial record between commands.
+PUTOFF:
+	cmp	byte ptr put_state,2
+	jne	PUTRET
+	push	es
+	push	bx
+	mov	bx,380h
+	xor	ax,ax
+	mov	es,ax
+	pushf
+	cli
+	mov	ax,word ptr put_old
+	mov	es:[bx],ax
+	mov	ax,word ptr put_old+2
+	mov	es:2[bx],ax
+	mov	byte ptr put_state,1
+	popf
+	pop	bx
+	pop	es
+PUTRET:
+	ret
+
+;-----------------------------------------------------------------------------
+; PUT filename, PUT filename [A], and PUT [E]. The closing ] is optional.
+;-----------------------------------------------------------------------------
+
+PUTCOMMAND:
+	mov	si,word ptr ccp_tail
+	call	PUTSPACE
+	mov	byte ptr put_append,0
+	cmp	al,'['
+	jne	PUTFILE
+	mov	ah,'E'
+	call	PUTOPT
+	jc	PUTINVALID
+	call	PUTFINISH
+	jc	PUTBADJ
+	jmp	ccp_exit
+PUTINVALID:
+	mov	dx,offset put_syntax
+	jmp	PUTREPORT
+PUTBADJ:
+	jmp	PUTBAD
+
+; Validate field lengths before the CCP parser truncates them to 8.3.
+PUTFILE:
+	cmp	byte ptr 1[si],':'
+	jne	PUTSTEM
+	add	si,2
+PUTSTEM:
+	mov	cx,8
+	call	PUTFIELD
+	jc	PUTINVALID
+	cmp	al,'.'
+	jne	PUTTAIL
+	inc	si
+	mov	cx,3
+	call	PUTFIELD
+	jc	PUTINVALID
+PUTTAIL:
+	or	al,al
+	jz	PUTPARSE
+	cmp	al,' '
+	jne	PUTINVALID
+	call	PUTSPACE
+	or	al,al
+	jz	PUTPARSE
+	mov	ah,'A'
+	call	PUTOPT
+	jc	PUTINVALID
+	inc	byte ptr put_append
+PUTPARSE:
+	call	ccp_parse
+	jnz	PUTINVALID
+	mov	si,word ptr ccp_tail
+	cmp	byte ptr [si],' '
+	je	PUTCREATE
+	cmp	byte ptr [si],0
+	jne	PUTINVALID
+	jmps	PUTCREATE
+PUTFIELD:
+	mov	al,[si]
+	or	al,al
+	jz	PUTFIELDEND
+	cmp	al,' '
+	je	PUTFIELDEND
+	cmp	al,'.'
+	je	PUTFIELDEND
+	jcxz	PUTOPTERR
+	cmp	al,20h
+	jb	PUTOPTERR
+	cmp	al,'['
+	je	PUTOPTERR
+	cmp	al,']'
+	je	PUTOPTERR
+	inc	si
+	dec	cx
+	jmps	PUTFIELD
+PUTFIELDEND:
+	clc
+	ret
+PUTSPACE:
+	mov	al,[si]
+	cmp	al,' '
+	jne	PUTFIELDEND
+	inc	si
+	jmps	PUTSPACE
+PUTOPT:
+	lodsb
+	cmp	al,'['
+	jne	PUTOPTERR
+	lodsb
+	cmp	al,ah
+	jne	PUTOPTERR
+	cmp	byte ptr [si],']'
+	jne	PUTOPTEND
+	inc	si
+PUTOPTEND:
+	call	PUTSPACE
+	or	al,al
+	jz	PUTFIELDEND
+PUTOPTERR:
+	stc
+	ret
+
+; Stage the new FCB and partial record before touching the active session.
+; Resolve its drive and user now so subsequent drive/user changes are safe.
+PUTCREATE:
+	cmp	byte ptr ccp_file+1,' '
+	jne	PUTVALID
+	jmp	PUTINVALID
+PUTVALID:
+	mov	di,offset new_fcb
+	mov	cx,36
+	xor	ax,ax
+	rep	stosb
+	mov	di,offset new_fcb+1
+	mov	si,offset ccp_file+1
+	mov	cx,11
+	rep	movsb
+	mov	al,byte ptr ccp_drive
+	or	al,al
+	jnz	PUTDRIVE
+	mov	cl,25
+	int	224
+	inc	al
+PUTDRIVE:
+	mov	byte ptr new_fcb,al
+	mov	dl,0ffh
+	mov	cl,32
+	int	224
+	mov	new_user,al
+	mov	word ptr new_count,0
+	mov	byte ptr new_eof,0
+	cmp	byte ptr put_state,0
+	je	PUTOPEN
+	cmp	al,put_user
+	jne	PUTOPEN
+	push	cs
+	pop	es
+	mov	si,offset new_fcb
+	mov	di,offset put_fcb
+	cmpsb				; drive byte is exact
+	jne	PUTOPEN
+	mov	cx,11
+PUTMATCH:
+	lodsb
+	xor	al,[di]
+	inc	di
+	test	al,7fh			; BDOS puts attributes in open FCB names
+	jnz	PUTOPEN
+	loop	PUTMATCH
+	cmp	byte ptr put_append,0
+	je	PUTBADJ2
+	jmp	ccp_exit
+PUTOPEN:
+	mov	dx,offset new_fcb
+	mov	cl,15
+	int	224
+	cmp	al,0ffh
+	je	PUTMAKE
+	cmp	byte ptr put_append,0
+	je	PUTBADJ2
+	test	byte ptr new_fcb+9,80h
+	jnz	PUTBADJ2
+	call	PUTSEEK
+	jc	PUTBADJ2
+	jmps	PUTSWITCH
+PUTMAKE:
+	mov	dx,offset new_fcb
+	mov	cl,22
+	int	224
+	cmp	al,0ffh
+	je	PUTBADJ2
+; Only MAKE gave us ownership of this directory entry. If the previous
+; log cannot finish, undo MAKE so the same command can be retried.
+	call	PUTFINISH
+	jnc	PUTADOPT
+	mov	dx,offset new_fcb
+	mov	cl,19
+	int	224
+	jmps	PUTBADJ2
+PUTSWITCH:
+	call	PUTFINISH		; existing append target belongs to the user
+	jc	PUTBADJ2
+PUTADOPT:
+	push	cs
+	pop	es
+	mov	si,offset new_fcb
+	mov	di,offset put_fcb
+	mov	cx,36
+	rep	movsb
+	mov	cx,new_count
+	mov	put_count,cx
+	mov	si,offset new_buf
+	mov	di,offset put_buf
+	rep	movsb
+	mov	al,new_eof
+	mov	put_eof,al
+	mov	al,new_user
+	mov	put_user,al
+	mov	byte ptr put_state,1
+	jmp	ccp_exit
+PUTBADJ2:
+	jmp	PUTBAD
+
+; Locate the first text EOF, including in files with extra padded records.
+; Random reads and writes share the FCB's 24-bit record position. CCP resets
+; its work DMA before reading another command.
+PUTSEEK:
+	mov	dx,cs
+	mov	cl,51
+	int	224
+	mov	dx,offset new_buf
+	mov	cl,26
+	int	224
+	mov	dx,offset new_fcb
+	mov	cl,35
+	int	224
+	mov	bx,word ptr new_fcb+33
+	mov	new_size,bx
+	mov	al,byte ptr new_fcb+35
+	mov	new_high,al
+	mov	word ptr new_fcb+33,0
+	mov	byte ptr new_fcb+35,0
+PUTREAD:
+	mov	ax,word ptr new_fcb+33
+	cmp	ax,new_size
+	jne	PUTREADREC
+	mov	al,byte ptr new_fcb+35
+	cmp	al,new_high
+	je	PUTFIELDOK
+PUTREADREC:
+	mov	dx,offset new_fcb
+	mov	cl,33
+	int	224
+	or	al,al
+	jnz	PUTSEEKERR
+	push	cs
+	pop	es
+	mov	di,offset new_buf
+	mov	cx,128
+	mov	al,1ah
+	repne	scasb
+	je	PUTFOUND
+	add	word ptr new_fcb+33,1
+	adc	byte ptr new_fcb+35,0
+	jmps	PUTREAD
+PUTFOUND:
+	; Replace this terminator on close even if output ends at a record
+	; boundary. Physical records beyond the old EOF can contain stale text.
+	mov	byte ptr new_eof,1
+	sub	di,offset new_buf+1
+	mov	new_count,di
+PUTFIELDOK:
+	clc
+	ret
+PUTSEEKERR:
+	stc
+	ret
+
+; Close once. Disarm before disk I/O, which can abandon the calling stack.
+PUTFINISH:
+	call	PUTOFF
+	cmp	byte ptr put_state,0
+	je	PUTFIELDOK
+	mov	byte ptr put_state,0
+	cmp	word ptr put_count,0
+	jne	PUTPAD
+	cmp	byte ptr put_eof,0
+	je	PUTCLOSE
+PUTPAD:
+	push	cs
+	pop	es
+	mov	di,offset put_buf
+	add	di,put_count
+	mov	cx,128
+	sub	cx,put_count
+	mov	al,1ah
+	rep	stosb
+	call	PUTWRITE
+	or	al,al
+	jnz	PUTWERROR
+PUTCLOSE:
+	call	SETLOGUSER
+	push	ax
+	mov	dx,offset put_fcb
+	mov	cl,16
+	int	224
+	mov	put_result,al
+	pop	dx
+	mov	cl,32
+	int	224
+	cmp	put_result,0ffh
+	je	PUTSEEKERR
+	clc
+	ret
+; Report the write failure first. Close exactly once while disarmed so
+; earlier records can reach the directory. Report a separate close failure.
+PUTWERROR:
+	mov	dx,offset put_incomplete
+	mov	cl,9
+	int	224
+	call	PUTCLOSE
+	jnc	PUTWRET
+	mov	dx,offset put_clserr
+	mov	cl,9
+	int	224
+PUTWRET:
+	stc
+	ret
+PUTBAD:
+	mov	dx,offset put_error
+PUTREPORT:
+	mov	cl,9
+	int	224
+	jmp	ccp_exit
+
+; Intercept console output only. Preserve the caller stack while invoking disk
+; BDOS services on a resident stack. Other functions chain to the saved vector.
+; Functions 2 and 9 write a character and a string. Function 6 writes DL
+; for values below FEh. Its status and input requests use the saved vector.
+PUTINT:
+	cmp	cl,2
+	je	PUTTRAP
+	cmp	cl,9
+	je	PUTTRAP
+	cmp	cl,6
+	jne	PUTPASS
+	cmp	dl,0feh
+	jb	PUTTRAP
+PUTPASS:
+	jmpf	cs:dword ptr put_old
+PUTTRAP:
+	mov	cs:put_ss,ss
+	mov	cs:put_sp,sp
+	mov	sp,cs
+	mov	ss,sp
+	mov	sp,offset put_top
+	push	ax
+	push	bx
+	push	cx
+	push	dx
+	push	si
+	push	di
+	push	es
+	push	ds
+	sti
+	cld
+	mov	si,dx
+	cmp	cl,9
+	jne	PUTBYTE
+PUTSTRING:
+	lodsb
+	cmp	al,'$'
+	je	PUTBACK
+	call	PUTADD
+	jnc	PUTSTRING
+	jmps	PUTBACK
+PUTBYTE:
+	mov	al,dl
+	call	PUTADD
+PUTBACK:
+	pop	ds
+	pop	es
+	pop	di
+	pop	si
+	pop	dx
+	pop	cx
+	pop	bx
+	pop	ax
+	cli
+	mov	ss,cs:put_ss
+	mov	sp,cs:put_sp
+	iret
+
+; Append AL. Carry set tells the string loop to stop after a write failure.
+PUTADD:
+	mov	bx,cs:put_count
+	mov	cs:put_buf[bx],al
+	inc	bx
+	mov	cs:put_count,bx
+	cmp	bx,128
+	jb	PUTOK
+	push	ds
+	push	si
+	push	cs
+	pop	ds
+	; BDOS 34 (and close on error) shares the directory cursor used by
+	; Search Next. Keep its scalar state on the private interrupt stack.
+	; Consecutive entries in one sector also reuse the BIOS directory
+	; buffer without a read. Save that sector independently of caller DMA.
+	push	es
+	push	cs
+	pop	es
+	push	search_pos
+	push	caller_fcb
+	push	match_fcb
+	push	search_sector
+	push	system_match
+	mov	ah,system_search
+	mov	al,match_status
+	push	ax
+	mov	al,match_len
+	push	ax
+	mov	si,offset DIRBUF
+	mov	di,offset put_dirbuf
+	mov	cx,64
+	rep	movsw
+
+	call	PUTWRITE
+	or	al,al
+	jz	PUTRESTORE		; OR cleared carry
+	call	PUTOFF
+	mov	byte ptr put_state,0
+	call	PUTWERROR		; carry set after the guarded close
+PUTRESTORE:
+	; No flag-changing instructions here: PUTSTRING needs the write result.
+	push	cs
+	pop	es
+	mov	si,offset put_dirbuf
+	mov	di,offset DIRBUF
+	mov	cx,64
+	rep	movsw
+	pop	ax
+	mov	match_len,al
+	pop	ax
+	mov	match_status,al
+	mov	system_search,ah
+	pop	system_match
+	pop	search_sector
+	pop	match_fcb
+	pop	caller_fcb
+	pop	search_pos
+	pop	es
+	pop	si
+	pop	ds
+	ret
+PUTOK:
+	clc
+	ret
+
+; Select the log owner for writes and close. AL returns the previous user.
+SETLOGUSER:
+	mov	dl,0ffh
+	mov	cl,32
+	int	224
+	push	ax
+	mov	dl,put_user
+	mov	cl,32
+	int	224
+	pop	ax
+	ret
+
+; Write one 128-byte record. BDOS 52 returns the caller's DMA in ES:BX.
+; On return the DMA and user are restored, and AL holds the write status.
+PUTWRITE:
+	; BDOS may abandon this stack on a fatal error. Never resume with
+	; the cursor beyond the end of the record.
+	mov	byte ptr put_writing,1
+	mov	word ptr put_count,0
+	call	SETLOGUSER
+	push	ax
+	mov	cl,52
+	int	224
+	push	bx
+	push	es
+	mov	dx,cs
+	mov	cl,51
+	int	224
+	mov	dx,offset put_buf
+	mov	cl,26
+	int	224
+	mov	dx,offset put_fcb
+	mov	cl,34
+	int	224
+	; A transient can warm-boot immediately after this call. WBOOT discards
+	; the track cache, so commit our record while its drive is still selected.
+	or	al,al
+	jnz	PUTWRDONE
+	cmp	byte ptr DSK_DIRTY,0
+	je	PUTWRDONE
+	call	WRSEC
+	or	al,al
+	jnz	PUTWRDONE
+	mov	byte ptr DSK_DIRTY,0
+PUTWRDONE:
+	add	word ptr put_fcb+33,1
+	adc	byte ptr put_fcb+35,0
+	mov	put_result,al
+	pop	dx
+	mov	cl,51
+	int	224
+	pop	dx
+	mov	cl,26
+	int	224
+	pop	dx
+	mov	cl,32
+	int	224
+	mov	byte ptr put_writing,0
+	mov	al,put_result
+	ret
+
+;-----------------------------------------------------------------------------
+; Resident session data and interrupt stack
+;-----------------------------------------------------------------------------
+
+new_fcb		rb	36
+new_buf		rb	128
+new_count	dw	0
+new_size	dw	0
+new_high	db	0
+new_eof		db	0
+put_eof		db	0
+new_user	db	0
+put_append	db	0
+put_writing	db	0
+put_incomplete	db	'PUT: write failed, log incomplete',13,10,'$'
+put_clserr	db	'PUT: close failed',13,10,'$'
+put_error	db	'PUT: file error',13,10,'$'
+put_syntax	db	'Usage: PUT filename [A]',13,10,'       PUT [E]',13,10,'$'
+put_next	dw	0
+put_old		dw	0,0
+put_state	db	0
+put_result	db	0
+put_user	db	0
+put_count	dw	0
+put_ss		dw	0
+put_sp		dw	0
+put_fcb		rb	36
+put_dirbuf	rb	128
+put_buf		rb	128
+	rb	192
+put_top:

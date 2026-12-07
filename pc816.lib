@@ -144,7 +144,7 @@ PREP816:
 	mov	dx,80h
 	mov	cl,26
 	int	224
-	call	VECT816
+	call	PUTVECT816		; successful COM load, install bridge vectors
 	mov	ax,word ptr mem816
 	mov	ds,ax
 	mov	cs:byte ptr keep816,1

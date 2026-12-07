@@ -135,6 +135,116 @@ message db 'NATIVE PASS',13,10,'$'
     clear_header[1:3] = count.to_bytes(2, 'little')
     clear_header[5:7] = (count + 32).to_bytes(2, 'little')
     (folder / 'clear.cmd').write_bytes(clear_header + clear.ljust(count * 16, b'\0'))
+    # Protect the disposable current drive, then force a PUT record write.
+    fault = (folder / 'native.asm').read_text().replace(
+        ' mov dx,message', ' mov cl,28\n int 224\n mov dx,message').replace(
+        "message db 'NATIVE PASS',13,10,'$'", "message times 128 db 'X'\n db '$'")
+    (folder / 'putfail.asm').write_text(fault)
+    run('nasm', '-f', 'bin', 'putfail.asm', '-o', 'putfail.bin')
+    payload = (folder / 'putfail.bin').read_bytes()
+    count = (len(payload) + 15) // 16
+    fault_header = bytearray(header)
+    fault_header[1:3] = count.to_bytes(2, 'little')
+    fault_header[5:7] = (count + 32).to_bytes(2, 'little')
+    (folder / 'putfail.cmd').write_bytes(fault_header + payload.ljust(count * 16, b'\0'))
+    run('cpmcp', '-T', 'raw', '-f', fmt, 'work.img', 'putfail.cmd', '0:PUTFAIL.CMD')
+    # Directory search across an intercepted console write. Reserve guarded
+    # caller memory so a wild Search Next FCB offset cannot hit another bank.
+    (folder / 'search.asm').write_text("""bits 16
+cpu 8086
+org 0
+ times 100h db 0
+ push cs
+ pop ds
+ push cs
+ pop es
+ cld
+ mov di,guard
+ mov cx,guard_end-guard
+ mov al,0a5h
+ rep stosb
+ mov dx,fcb
+ mov cl,17
+ int 224
+ cmp al,0ffh
+ je failed
+ call result
+ cmp byte [bx+5],'A'
+ jne failed
+ mov dx,record
+ mov cl,9
+ int 224
+ mov cl,18
+ int 224
+ cmp al,0ffh
+ je failed
+ call result
+ cmp byte [bx+5],'B'
+ jne failed
+ mov cl,18
+ int 224
+ cmp al,0ffh
+ jne failed
+ push ds
+ pop es
+ mov di,guard
+ mov cx,guard_end-guard
+ mov al,0a5h
+ repe scasb
+ jne failed
+ mov dx,passmsg
+ jmp report
+failed: mov dx,failmsg
+report: mov cl,9
+ int 224
+ xor cx,cx
+ xor dx,dx
+ int 224
+result: xor ah,ah
+ mov cl,5
+ shl ax,cl
+ mov bx,80h
+ add bx,ax
+ ret
+fcb db 0,'SRCH?   TST'
+ times 24 db 0
+record times 128 db 'S'
+ db '$'
+passmsg db 'SEARCH PASS$'
+failmsg db 'SEARCH FAIL$'
+guard:
+guard_end equ 7000h
+""")
+    run('nasm', '-f', 'bin', 'search.asm', '-o', 'search.bin')
+    search = (folder / 'search.bin').read_bytes()
+    count = (len(search) + 15) // 16
+    search_header = bytearray(header)
+    search_header[1:3] = count.to_bytes(2, 'little')
+    search_header[5:7] = (0x720).to_bytes(2, 'little')
+    (folder / 'search.cmd').write_bytes(search_header + search.ljust(count * 16, b'\0'))
+    run('cpmcp', '-f', fmt, 'work.img', 'search.cmd', '0:SEARCH.CMD')
+    for name in ('SRCHA.TST', 'SRCHB.TST', 'ATTR.LOG'):
+        (folder / 'seed').write_bytes(b'old'.ljust(128, b'\x1a'))
+        run('cpmcp', '-f', fmt, 'work.img', 'seed', '0:' + name)
+    run('cpmchattr', '-f', fmt, 'work.img', 's', '0:ATTR.LOG')
+    (folder / 'seed').write_bytes(b'Z' * 16384)
+    run('cpmcp', '-f', fmt, 'work.img', 'seed', '0:SEARCH.LOG')
+    # B: has one 2 KiB allocation block free. The first 16 PUT writes fit.
+    run('python3', str(ROOT/'tools/mk320.py'), 'short.img', '--format', 'cpm86-320',
+        '--boot', str(ROOT/'commands/dskmaint/bootsect.bin'),
+        '--loader', str(ROOT/'commands/dskmaint/loader.bin'))
+    (folder / 'filler').write_bytes(bytes(156 * 2048))
+    run('cpmcp', '-f', 'cpm86-320', 'short.img', 'filler', '0:FILLER')
+    run('python3', str(ROOT/'tools/cpm86twist.py'), 'twist', 'short.img', 'b.img')
+    # One BDOS string call ends at the first returned write failure.
+    full = bytearray((folder / 'native.cmd').read_bytes())
+    at = full.index(b'NATIVE PASS')
+    full[at:] = b'X' * (2048 + 128) + b'$'
+    count = (len(full) - 128 + 15) // 16
+    full[1:3] = count.to_bytes(2, 'little')
+    full[5:7] = (count + 32).to_bytes(2, 'little')
+    (folder / 'fill.cmd').write_bytes(full.ljust(128 + count * 16, b'\0'))
+    run('cpmcp', '-f', fmt, 'work.img', 'fill.cmd', '0:FILL.CMD')
     # Read a line through BDOS 10; Ctrl-C must abort back to the CCP.
     abort = bytes.fromhex('11 0f 01 0e 09 cd 05 00 11 30 01 0e 0a cd 05 00 c9')
     abort = bytearray(abort)
@@ -175,6 +285,7 @@ message db 'NATIVE PASS',13,10,'$'
     cfg = cfg.replace('model = "8088"', f'model = "{cpu}"')
     cfg = cfg.replace('driver = "sdl"', 'driver = "null"').replace('sdl:lowpass=5000', 'null')
     cfg += '\ndisk { drive=0 type="auto" file="boot.img" }\n'
+    cfg += '\ndisk { drive=1 type="auto" file="b.img" }\n'
     (folder / 'test.cfg').write_text(cfg)
     with (folder / 'pce.log').open('wb') as log:
         process = subprocess.Popen(['pce-ibmpc', '-c', 'test.cfg', '-t', 'null', '-g', 'vga'],
@@ -215,7 +326,7 @@ message db 'NATIVE PASS',13,10,'$'
 
         def command(text):
             for char in text:
-                keys = '+Shift Semicolon -Shift' if char == ':' else ('Space' if char == ' ' else char)
+                keys = '+Shift Semicolon -Shift' if char == ':' else {' ': 'Space', '[': 'LeftBracket', ']': 'RightBracket'}.get(char, char)
                 send('key ' + keys + '\nc 10000')
             send('key Return')
 
@@ -227,6 +338,22 @@ message db 'NATIVE PASS',13,10,'$'
                 from editlive import check as check_editor
                 check_editor(send, screen)
                 editor = False
+            # A typed name cannot impersonate the resident prompt token.
+            command('[putoff]')
+            wait('[PUTOFF]?')
+            for invalid in ('put', 'put [end]', 'put log.txt native',
+                            'put abcdefghi.log', 'put file.abcd', 'put end extra', 'put [a]', 'put file [e]'):
+                command('clear')
+                wait('CLEARED')
+                command(invalid)
+                usage = wait('Usage: PUT filename')
+                assert '       PUT [E]' in usage, (invalid, usage)
+            # Capture multiple commands across warm returns and a record boundary.
+            for line in ['put log.txt'] + ['native'] * 11 + ['put end', 'done', 'put [e', 'put log.txt [a]', 'native', 'put log.txt [a', 'put end', 'native', 'put [e]', 'put [e]']:
+                command(line)
+                screen()
+            command('type log.txt')
+            wait('NATIVE PASS')  # Full records are compared after shutdown.
             command('native')
             wait('NATIVE PASS')
             if cpu in NATIVE_CPUS:
@@ -271,6 +398,80 @@ message db 'NATIVE PASS',13,10,'$'
                 wait('A>')
                 command('save 1 abort.com')
                 wait('E/NOSAVE')
+            for line in ('put attr.log [a]', 'native', 'put attr.log [a]',
+                         'done', 'put [e]', 'put search.log [a]', 'search', 'put [e]'):
+                command(line)
+                screen()
+            def vector():
+                path = folder / f'vector{time.monotonic_ns()}.bin'
+                send(f'save "{path}" bin 0:380 4')
+                screen()
+                return path.read_bytes()
+
+            command('put b:prefix.log')
+            screen()
+            command('fill')
+            wait('PUT: write failed, log incomplete')
+            # Append a partial record to the full file. This write fails
+            # during PUT [E], rather than inside the output interrupt.
+            command('clear')
+            wait('CLEARED')
+            command('put b:prefix.log [a]')
+            screen()
+            command('native')
+            screen()
+            command('put [e]')
+            wait('PUT: write failed, log incomplete')
+            command('put b:prefix.log [a]')
+            screen()
+            command('native')
+            screen()
+            command('put attr.log [a]')
+            wait('PUT: write failed, log incomplete')
+            command('put b:prefix.log [a]')
+            screen()
+            command('native')
+            screen()
+            command('put retry.log')
+            wait('PUT: write failed, log incomplete')
+            command('put retry.log')
+            screen()
+            command('native')
+            screen()
+            command('put [e]')
+            screen()
+            command('put missing.log')
+            screen()
+            command('nosuch')
+            wait('NOSUCH?')
+            if cpu not in NATIVE_CPUS:
+                command('empty')
+                wait('E/EMPTY')
+                command('hello')
+                screen()
+            command('native')
+            screen()
+            command('put [e]')
+            screen()
+
+            # Run last because BDOS 28 leaves A: read-only for this session.
+            command('clear')
+            wait('CLEARED')
+            original = vector()
+            assert len(original) == 4
+            command('put fault.log')
+            screen()
+            command('putfail')
+            deadline = time.monotonic() + 10
+            while 'R/O' not in screen():
+                assert time.monotonic() < deadline, 'missing BDOS write protection error'
+            send('key Space')
+            screen()
+            assert vector() == original, 'PUT vector still active after fatal write'
+            command('native')
+            recovered = wait('NATIVE PASS')
+            assert 'E/A:,R/O' in recovered and 'A>native' in recovered, recovered
+            print(f'PASS: {cpu}/{media}: fatal PUT write, restored INT E0h and native output', flush=True)
             print(f'PASS: {cpu}/{media}: SUBMIT sequence and parameters', flush=True)
             print(f'PASS: {cpu}/{media}: boot/banner, native CMD precedence, '
                   + ('unsupported COM rejection' if cpu in NATIVE_CPUS else 'Ctrl-C/native/COM recovery, 8080 return/repeat, arguments/FCBs, file write, empty/large rejection, native recovery'), flush=True)
@@ -283,11 +484,18 @@ message db 'NATIVE PASS',13,10,'$'
                     process.kill()
                     process.wait()
 
-    if cpu not in NATIVE_CPUS:
-        if media == '320':
+    if media == '320':
             run('python3', str(ROOT / 'tools/cpm86twist.py'), 'untwist', 'boot.img', 'result.img')
-        else:
-            (folder / 'result.img').write_bytes((folder / 'boot.img').read_bytes())
+    else:
+        (folder / 'result.img').write_bytes((folder / 'boot.img').read_bytes())
+    run('python3', str(ROOT/'tools/cpm86twist.py'), 'untwist', 'b.img', 'short.img')
+    run('cpmcp', '-f', 'cpm86-320', 'short.img', '0:PREFIX.LOG', 'prefix.log')
+    assert (folder / 'prefix.log').read_bytes() == b'X' * 2048
+    for name, body in [('RETRY.LOG', b'NATIVE PASS\r\n'), ('ATTR.LOG', b'oldNATIVE PASS\r\nSUBMIT PASS\r\n'), ('SEARCH.LOG', b'Z' * 16384 + b'S' * 128 + b'SEARCH PASS'), ('LOG.TXT', b'NATIVE PASS\r\n' * 13), ('END', b'SUBMIT PASS\r\n'), ('MISSING.LOG', (b'' if cpu in NATIVE_CPUS else b'CPM816 HELLO PASS\r\n') + b'NATIVE PASS\r\n')]:
+        run('cpmcp', '-T', 'raw', '-f', fmt, 'result.img', '0:' + name, name)
+        expected = body.ljust((len(body) + 127) // 128 * 128, b'\x1a')
+        assert (folder / name).read_bytes() == expected, name
+    if cpu not in NATIVE_CPUS:
         run('cpmcp', '-T', 'raw', '-f', fmt, 'result.img', '0:BRIDGE.DAT', 'readback.dat')
         assert (folder / 'readback.dat').read_bytes() == b'8080 FILE WRITE VERIFIED'.ljust(128, b'.')
         for filename, size in (('FIRST.COM', 256), ('SECOND.COM', 512)):

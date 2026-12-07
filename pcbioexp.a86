@@ -3343,7 +3343,7 @@ INIT:
 	mov	ax,cs
 	mov	ss,ax
 	mov	sp,offset LCLSTK
-	call	INIT816			; Setup interrupt vectors
+	call	INITEXT			; Initialize EXP dispatch in its fixed startup slot
 	mov	ax,cs
 	mov	ds,ax
 	mov	es,ax
@@ -4392,5 +4392,10 @@ FD_DRESET_RET:
 	pop	bx
 	ret
 
+; INIT816 chooses the CPU-specific dispatch target that INITPUT wraps.
+INITEXT:
+	call	INIT816
+	; Fall through to INITPUT and return directly to INIT.
+	include putexp.lib
 FD_END	equ	offset $
 	end
