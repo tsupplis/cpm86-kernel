@@ -352,7 +352,7 @@ All formats use `os 2.2`. Using `os 3` adds an unwanted CP/M Plus label to the d
 
 ## Playing with CP/M-86
 
-Use [PCE](http://www.hampa.ch/pce/) with cpmtools for testing, or try the 160K images in QEMU. Hardware option: [V20 MBC](https://hackaday.io/project/170924-v20-mbc-a-v20-8088-8080-cpu-homebrew-computer) ([shop](https://shop.mcjohn.it/en/diy-kit)).
+Use [PCE-286](https://github.com/tsupplis/pce-286/) with cpmtools for testing, or try QEMU. Hardware option: [V20 MBC](https://hackaday.io/project/170924-v20-mbc-a-v20-8088-8080-cpu-homebrew-computer) ([shop](https://shop.mcjohn.it/en/diy-kit)).
 
 <p align="center">
 <img src="./images/v20mbc.png" alt="V20 MBC" width="48%">
