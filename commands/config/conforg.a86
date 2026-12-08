@@ -22,7 +22,7 @@
 ;
 ;*****************************************************************************
 
-; Bounds for tools/a86tool.py: where the data starts and the image ends.
+; Bounds for tools/maint_asm_reconstruct.py: where the data starts and the image ends.
 data_org	equ	049eh
 image_end	equ	09a0h
 

@@ -25,4 +25,4 @@ clean:
 
 .PHONY: check
 check:
-	python3 -B check.py
+	python3 -B test/check.py

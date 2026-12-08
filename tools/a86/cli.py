@@ -1,4 +1,4 @@
-"""Argument parsing for a86tool."""
+"""Argument parsing for maint_asm_reconstruct."""
 
 import re
 import sys

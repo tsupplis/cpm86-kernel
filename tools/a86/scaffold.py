@@ -63,7 +63,7 @@ clean:
 BANNER = '''\
 ;***********************************************************
 ;  @NAME@.A86 - reconstructed from @REFNAME@
-;  Skeleton from `a86tool.py scaffold`: the first instruction is real,
+;  Skeleton from `maint_asm_reconstruct.py scaffold`: the first instruction is real,
 ;  the rest of the image is a raw db dump still to be decoded.
 ;
 ;  Build:   make
@@ -135,7 +135,7 @@ def skeleton(name, refname, cmdpath, data, end):
         body += dump(rest[:cut]) + ['', lbl(target) + ':'] + dump(rest[cut:])
 
     src = BANNER.replace('@NAME@', name.upper()).replace('@REFNAME@', refname)
-    src += '\n; Bounds for tools/a86tool.py: where the data starts and the image ends.\n'
+    src += '\n; Bounds for tools/maint_asm_reconstruct.py: where the data starts and the image ends.\n'
     src += 'data_org\tequ\t%s\n' % num(end)
     src += 'image_end\tequ\t%s\n\n' % num(end)
     src += '\tcseg\n\torg\t100h\n\n'

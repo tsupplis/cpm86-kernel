@@ -91,7 +91,7 @@ Intel and V20/V30 CPUs. Standard kernels retain their existing input behaviour.
 
 Recall retains up to 127 characters (128 bytes including its length).
 Application Function 10 buffers retain their own limits. Blank/cancelled
-lines preserve recall. Non-PC console routing uses the original editor;
+lines preserve recall. The EXP PC BIOS installs the optional [BDOS hooks](api.md#optional-exp-bdos-hooks) at cold start. Other BIOSes can use the original editor and disk-reset paths with the loaded defaults. Non-PC console routing uses the original editor;
 raw input and SUBMIT behaviour are unchanged. See [patch details](patching/lineedit.txt).
 
 ### Redirection
@@ -232,15 +232,15 @@ CP/M-86 emulator regressions use `--personality pc` (`cpm.sys`) or
 
 ```sh
 make -C commands/hdmaint check
-python3 tools/hdmaint_live_check.py --emulator pce --personality pc --layout dos-cpm
-python3 tools/hdmaint_mbr_check.py --emulator qemu --personality pc --dos-source /path/to/ibm-dos33.img
+python3 tools/test_cpm86_hdmaint_live.py --emulator pce --personality pc --layout dos-cpm
+python3 tools/test_cpm86_hdmaint_mbr.py --emulator qemu --personality pc --dos-source /path/to/ibm-dos33.img
 ```
 
 Fixtures use 615/4/17 geometry and 640 KiB RAM (the hard-disk loader uses
 `3000:0000`). Repeat with the other emulator/personality. The MBR test exercises both policies,
 F4 renewal/switching, cancelled/confirmed deletion and DOS/CP/M hard-disk boots.
 The shared HDMAINT notes describe the corresponding CCP/M harness; this project's
-scripts use CP/M media and kernels. Fixtures stay in ignored `local/hdmaint-tests/`;
+scripts use CP/M media and kernels. Fixtures stay in the system temporary directory;
 successful runs remove images and retain diagnostics. Manual `--prepare-only`
 fixtures are retained until removed after inspection.
 
@@ -361,7 +361,7 @@ All formats use `os 2.2`. Using `os 3` adds an unwanted CP/M Plus label to the d
 | Format note | Detail |
 | --- | --- |
 | Hard disk | The table describes one image. BIOS reads each drive's actual parameters from its DR partition label |
-| 320K | Use `cpm86-320` on an untwisted copy, then `tools/cpm86twist.py` to restore physical order. Makefile recipes handle this automatically. The stock `ibmpc-514ds` definition is unsuitable |
+| 320K | Use `cpm86-320` on an untwisted copy, then `tools/pack_floppy_order.py` to restore physical order. Makefile recipes handle this automatically. The stock `ibmpc-514ds` definition is unsuitable |
 | 720K / 1.2M / 1.44M | Use `cpm86-720` / `cpm86-1200` / `cpm86-1440` directly on physical images. LibDsk handles track ordering; no separate twist step |
 
 ## Playing with CP/M-86

@@ -21,6 +21,9 @@ BDOS/BIOS, CCP, MBC, AD8088 and BDOS 48 are unchanged. BDOS 37 keeps its
 existing semantics; this is not automatic media-change detection.
 
 Layout and interface
+The original patch layout below predates the optional RSTVEC interface.
+Current installation and defaults are documented in api.md under Optional EXP BDOS hooks.
+
 DSRST uses eight reserved BDOS bytes at 0AF7h-0AFEh. Its caller replaces
 the four-byte login-vector clear with CALL + NOP. A private near-call
 gateway at 253Fh uses three reserved BIOS bytes; configuration pointers
@@ -31,9 +34,9 @@ All other pre-existing symbols retain their addresses. DPH_PTR reserves
 the new end. cpmexp.sys remains 23552 bytes after record rounding.
 
 Tests
-tools/fdcheck.py executes BDOS 13 through the actual reset gateway and
+tools/test_floppy_mapping.py executes BDOS 13 through the actual reset gateway and
 observes state before relogin: dirty/clean A: and B:, dirty/clean hard
-disk, memory disk and invalid cache. tools/recover.py uses disposable
+disk, memory disk and invalid cache. tools/test_recovery.py uses disposable
 PCE media, host image comparisons, file readback and fsck.cpm.
 
 Validation

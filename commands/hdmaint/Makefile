@@ -49,12 +49,12 @@ hdmaint.h86: ldlarge.inc btlarge.inc
 check: $(TOOLS) $(IMAGES)
 	python3 bootcheck.py compare $(REF)
 	cmp hdmtorg.cmd $(REF)
-	python3 check_maintained.py
-	python3 check_templates.py
-	python3 check_refresh.py
-	python3 check_numbers.py
-	python3 check_capacity.py
-	python3 check_mbr.py
+	python3 test/check_maintained.py
+	python3 test/check_templates.py
+	python3 test/check_refresh.py
+	python3 test/check_numbers.py
+	python3 test/check_capacity.py
+	python3 test/check_mbr.py
 	@echo "PASS: frozen original matches; maintained HDMAINT 1.2N checks passed"
 
 clean:

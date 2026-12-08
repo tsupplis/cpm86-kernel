@@ -16,10 +16,10 @@
 
 	cseg
 	org	053b0h
-LE_ENTRY:
+BUFEDIT:
 	jmp	le_start
 LE_ABORT_GATE:
-	jmp	le_reset
+	jmp	OLDABT
 LE_KEY_GATE:
 	jmp	le_key
 
@@ -57,11 +57,13 @@ le_video:
 le_fallback:
 	jmp	le_original
 
-; Called in place of CONSTA's MRSDSY call. Preserve that call's semantics.
-le_reset:
+; Abort notification only. BDOS owns the subsequent disk reset.
+ABTEDIT:
 	call	le_show
 	mov	byte ptr le_active,0
-	jmp	le_diskreset
+	ret
+	nop
+	nop			; retain keyboard and editor offsets
 
 ; Replaces SUB AH,AH / INT 16h in KEYIN, including its AL/AH result.
 ; Outside editing, scan codes retain the existing programmable-key path.

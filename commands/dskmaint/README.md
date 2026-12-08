@@ -18,10 +18,10 @@ persisted writes and unchanged system files.
 Live format, verify, copy and comparison checks use disposable images:
 
 ```
-python3 tools/disk_live_check.py --capacity 320 --sectors 8 --dskmaint
-python3 tools/disk_live_check.py --capacity 720 --dskmaint
-python3 tools/disk_live_check.py --capacity 1200 --dskmaint
-python3 tools/disk_live_check.py --capacity 1440 --dskmaint
+python3 tools/test_cpm86_disk_commands_live.py --capacity 320 --sectors 8 --dskmaint
+python3 tools/test_cpm86_disk_commands_live.py --capacity 720 --dskmaint
+python3 tools/test_cpm86_disk_commands_live.py --capacity 1200 --dskmaint
+python3 tools/test_cpm86_disk_commands_live.py --capacity 1440 --dskmaint
 ```
 
 Run these from the repository root after building the commands. Each check

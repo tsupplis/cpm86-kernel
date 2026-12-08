@@ -31,8 +31,8 @@ distinction is purely an assembler convention for separating code from data.
 | `0800h` | CCP data (DSEG) | `ccpexp.a86` | Variables, FCBs, stack, tables |
 | `00DAh` | CCP helper | `ccpexp.a86` | `SUBMITSELDRV`, falls through to `SELDRV` |
 | `051Fh` | CCP inline code | `ccpexp.a86` | `DIRPAT` (TS patch), falls through to `DIROUP` |
-| `09C0h` | CCP patch area | `ccpexp.a86` | Reserved for future patches |
-| `0A00h` | BDOS patch area | `bdosexp.a86` | `PATCH13`, packed `MLOADQ`/`MLOADK`, `BDOSBC`, `PATCH15` (used `0A00h`–`0A53h`) |
+| `09C0h` | CCP patch area | `ccpexp.a86` | Prompt and launch callbacks; free from `09EAh` |
+| `0A00h` | BDOS patch area | `bdosexp.a86` | `PATCH13`, packed `MLOADQ`/`MLOADK`, `BDOSBC`, `PATCH15` and hook dispatch (used `0A00h`–`0A71h`) |
 | `0A80h` | IXMAIN | `bdosexp.a86` | BDOS function dispatch table |
 | `0B00h` | BDOS image | `bdosexp.a86` | User ID bytes + official BDOS entry |
 | `0B06h` | BDOSEN | `bdosexp.a86` | Interrupt handler / BDOS dispatcher |
@@ -126,6 +126,7 @@ distinction is purely an assembler convention for separating code from data.
          TBUMCB (40B)                  used MCB buffer
          CNUMCB/PNUMCB/SYSMOD …       MCB management
          CERROR … CRODSK               error message strings
+         BUFVEC/ABTVEC/RSTVEC at 23C0h–23C5h (three near offsets)
          WKFCB (36B) at 23C6h          working FCB or mcb (`org 23C6h`)
          STACK                         BDOS system stack
          INSTSG/INSTOF/FLINSD          entry stack save
@@ -203,31 +204,30 @@ distinction is purely an assembler convention for separating code from data.
 
 | Region | Start | Last byte | Next ORG | Slot (dec) | Used (dec) | Free (dec) | Hole range | Last symbol |
 |--------|-------|-----------|----------|------------|------------|------------|------------|-------------|
-| BDOS code (CSEG) | `0B00h` | `21F8h` | `2200h` | 5888 | 5881 | 7 | `21F9h`–`21FFh` | `MFLUSH` `RET` @ `21F8h` |
+| BDOS code (CSEG) | `0B00h` | `21FFh` | `2200h` | 5888 | 5888 | 0 | — | `MFLUSH` `RET` @ `21FFh` |
 | BDOS data (DSEG) | `2200h` | `24F4h` | `2500h` | 768 | 757 | 11 | `24F5h`–`24FFh` | final `DB 0` @ `24F4h` |
-| BDOS data hole (before `WKFCB`) | `23BBh` | `23C5h` | `23C6h` | 11 | 0 | 11 | `23BBh`–`23C5h` | `CRODSK` `R/O$` @ `23B7h` |
+| BDOS data gap and hooks before `WKFCB` | `23BBh` | `23C5h` | `23C6h` | 11 | 6 | 5 | `23BBh`–`23BFh` | `CRODSK` `R/O$` @ `23B7h` |
 
 ### Packed patch areas — `09C0h`–`0A7Fh`
 
 `SUBMITSELDRV` is part of the main CCP code at `00DAh` and falls through to `SELDRV`.
-`DIRPAT` is inlined in the main CCP code at `051Fh` and falls through to `DIROUP`. The upper CCP patch area begins at `09C0h` and is currently free through `09FFh`.
+`DIRPAT` is inlined in the main CCP code at `051Fh` and falls through to `DIROUP`. The upper CCP patch area begins at `09C0h` and contains the CCP prompt and launch callbacks.
 The BDOS patch area begins at `0A00h` and ends before `IXMAIN` at `0A80h`.
 
 | Slot | File | Start | Last byte | Next ORG | Avail (dec) | Used (dec) | Free (dec) | Hole range |
 |------|------|-------|-----------|----------|-------------|------------|------------|------------|
-| `CCP patch area` | ccpexp | `09C0h` | `09FFh` | `0A00h` | 64 | 0 | 64 | `09C0h`–`09FFh` |
+| `CCP patch area` | ccpexp | `09C0h` | `09FFh` | `0A00h` | 64 | 42 | 22 | `09EAh`–`09FFh` |
 | `PATCH13` | bdosexp | `0A00h` | `0A1Fh` | `0A20h` | 32 | 32 | 0 | — ⚠ full |
 | `MLOADQ + MLOADK + BDOSBC` | bdosexp | `0A20h` | `0A3Fh` | `0A40h` | 32 | 32 | 0 | — |
-| `PATCH15` | bdosexp | `0A40h` | `0A53h` | `0A80h` | 64 | 20 | 44 | `0A54h`–`0A7Fh` |
-| `IXMAIN`+stubs+`DSRST` | bdosexp | `0A80h` | `0AFEh` | `0B00h` | 128 | 127 | 1 | `0AFFh` |
+| `PATCH15`, `BLTSHI`, hook dispatch | bdosexp | `0A40h` | `0A71h` | `0A80h` | 64 | 50 | 14 | `0A72h`–`0A7Fh` |
+| `IXMAIN`+stubs+`DSRST` | bdosexp | `0A80h` | `0AFFh` | `0B00h` | 128 | 128 | 0 | — |
 
 Notes:
 - **`SUBMITSELDRV`** is a 3-byte helper at `00DAh` that falls through to `SELDRV` at `00DDh`; its two callers resolve to `00DAh`.
 - **`DIRPAT`** is inlined at `051Fh`–`0527h` and falls through to `DIROUP` at `0528h`.
-- The upper CCP patch area begins at `09C0h` and currently has 64 bytes free through `09FFh`.
-- **`PATCH13`** and the packed `MLOADQ`/`MLOADK`/`BDOSBC` block are full. `PATCH15` occupies `0A40h`–`0A53h`, leaving 44 bytes free at `0A54h`–`0A7Fh`.
+- The BDOS hook slots and defaults are described in [Optional EXP BDOS hooks](api.md#optional-exp-bdos-hooks).
 - **`IXMAIN`** contains 54 DW dispatch entries (`0A80h`–`0AEBh`, 108 bytes) + `MRTVNO` (5 bytes @ `0AECh`) + `MGTSAD` (6 bytes @ `0AF1h`) = 119 bytes used.
-- **`DSRST`** occupies `0AF7h`–`0AFEh` (8 bytes). BDOS 13 calls it in place of its four-byte login-vector clear (CALL + NOP). The private BIOS jump at `253Fh` reaches `FD_DRESET` at `5B4Ah`–`5B68h` (31 bytes); `FD_END` is `5B69h`. Existing entry/data addresses remain unchanged.
+- **`DSRST`** occupies `0AF7h`–`0AFFh`. It clears the login vector and dispatches through `RSTVEC` before relogin.
 - All free holes verified against both `.lst` files — **no code, data, or references land in any hole.**
 
 ### pcbioexp.a86 — fixed-address buffer gaps
@@ -246,10 +246,10 @@ Notes:
 
 `BLTSHI` uses `0A25h`–`0A2Dh` and `0A76h`–`0A7Fh` in the standard
 BDOS, preserving the CCP DIR patch at `0A40h`. The EXP BDOS uses
-`0A60h`–`0A6Fh`. These additions reduce the free patch space listed above.
+`0A56h`–`0A64h`. The table above includes these helpers.
 `TGSHI` uses the previously reserved word at `24B8h`; subsequent system
 variables retain their addresses. Native floppy hook targets and preserved unrelated instructions are checked
-by `tools/bioschk.py`.
+by `tools/test_bios_layout.py`.
 
 ### Optional BIOS RTC date
 
@@ -283,7 +283,7 @@ The call clears carry first for BIOSes that leave it unchanged on success
 ([RBIL](https://fd.lod.bz/rbil/interrup/bios/1a04.html)). `FFFFh` sentinels in
 CX/DX detect unsupported no-op replies even when carry is clear.
 
-`tools/rtc_check.py`, included in `make check`, tests 25 simulated BIOS replies
+`tools/test_cpm86_rtc_date.py`, included in `make check`, tests 25 simulated BIOS replies
 per kernel, including fallback, calendar validation and register/flag preservation.
 PCE boot and DIR checks cover both variants with RTC enabled and
 disabled. Tests without ATINIT also verify the BIOS-initialized date directly.

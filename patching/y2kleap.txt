@@ -22,7 +22,7 @@ are unchanged, and the 17-byte clock interface remains unchanged.
 
 Validation: four resident leap-year cases per variant (99, 00, 01, 04),
 50 existing RTC cases, exact four-byte binary comparison, symbol-map
-comparison and full make check passed. Tests are in tools/rtc_check.py.
+comparison and full make check passed. Tests are in tools/test_cpm86_rtc_date.py.
 
 Scope: fixes 2000; retains the existing four-year calendar rule. It does
 not implement Gregorian century exceptions for 1900/2100 or change TOD

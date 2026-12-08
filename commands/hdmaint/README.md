@@ -141,19 +141,19 @@ bitmap. `loader.a86`, `hdmtorg.a86` and the frozen original payload remain
 unchanged. New partitions receive the maintained loader automatically.
 
 `make check` also executes capacity, MBR, remap-rounding and loader arithmetic
-on an 8086 emulator. `tools/hd_capacity_check.py` tests the built kernel;
-`tools/hd_volume_check.py` uses disposable PCE images for filesystem read/write
+on an 8086 emulator. `tools/test_hd_capacity.py` tests the built kernel;
+`tools/test_hd_volume.py` uses disposable PCE images for filesystem read/write
 and partition-boundary checks. Neither test accesses host physical disks.
 
-`tools/hd_followup_check.py` cold-boots an existing disposable test fixture
+`tools/test_hd_repair.py` cold-boots an existing disposable test fixture
 without a floppy, then corrupts reserved extent bits, repairs them with the
 rebuilt CHKCPMFS, rescans through BDOS, and compares the entire disk image.
-Use the `Diagnostics:` directory printed by `hd_volume_check.py` as `--fixture`.
+Use the `Diagnostics:` directory printed by `test_hd_volume.py` as `--fixture`.
 For example, from the repository root after rebuilding the kernel and commands:
 
 ```
-python3 tools/hd_volume_check.py --system ccpm --kib 30720 --spt 17
-python3 tools/hd_followup_check.py --system ccpm --root . --maint commands/hdmaint --fixture /path/to/hd-volume-fixture
+python3 tools/test_hd_volume.py --system ccpm --kib 30720 --spt 17
+python3 tools/test_hd_repair.py --system ccpm --root . --maint commands/hdmaint --fixture /path/to/hd-volume-fixture
 ```
 
 Use `--system cpm` for CP/M, `native` for the native CCP/M kernel, or `cdos`
@@ -190,8 +190,10 @@ reported limit. Accordingly, the last CP/M cylinder is 613 or 614.
 Run each layout with both `--personality pc` and `--personality native`:
 
 ```sh
-python3 tools/hdmaint_live_check.py --emulator pce --personality pc --layout dos-cpm
-python3 tools/hdmaint_live_check.py --emulator qemu --personality pc --layout dos-cpm
+# Set system=cpm86 for CP/M-86 or system=ccpm86 for CCP/M-86.
+system=ccpm86
+python3 tools/test_${system}_hdmaint_live.py --emulator pce --personality pc --layout dos-cpm
+python3 tools/test_${system}_hdmaint_live.py --emulator qemu --personality pc --layout dos-cpm
 ```
 
 Requires the built kernel/CMD, cpmtools, mtools and the selected emulator on
@@ -199,7 +201,7 @@ PATH. HDMAINT creates the partition inside the guest. Tests check explicit
 numeric confirmation, invalid start/size rejection, options redraw, completion
 and reboot prompt, DPB, label checksum, CHS/LBA fields, default MBR replacement,
 foreign entries and DOS file contents. Hashes cover all sectors outside CP/M,
-except the MBR. Fixtures live under Git-ignored `local/hdmaint-tests/`.
+except the MBR. Fixtures live under the system temporary directory.
 Successful runs remove images and retain diagnostics; `--keep-images` retains
 images for replay. Failed runs retain their fixture for diagnosis.
 `--cylinders N` tests a smaller CP/M allocation.
@@ -254,13 +256,13 @@ validate a boot loader.
 
 `make check` executes both policies, all four-entry slot permutations on both
 disks, entry updates, repeated writes and write-error propagation. Add
-`--preserve-mbr` to `tools/hdmaint_live_check.py` to test guest creation while
+`--preserve-mbr` to `tools/test_${system}_hdmaint_live.py` to test guest creation while
 retaining a marked bootstrap and foreign entries in deliberately unsorted
 slots. The usual DOS-file and partition-boundary checks also apply.
 
 ## Automated MBR actions and hard-disk boots
 
-`tools/hdmaint_mbr_check.py` tests both MBR policies through the guest menus:
+`tools/test_${system}_hdmaint_mbr.py` tests both MBR policies through the guest menus:
 
 | Action | Checks |
 | --- | --- |
@@ -278,8 +280,8 @@ filesystem. Both `pc` and `native` personalities are supported.
 Provide a local raw IBM DOS 3.3 hard-disk image containing one FAT16 primary:
 
 ```sh
-python3 tools/hdmaint_mbr_check.py --emulator qemu --personality pc --dos-source /path/to/dos33.img
-python3 tools/hdmaint_mbr_check.py --emulator pce --personality pc --dos-source /path/to/dos33.img
+python3 tools/test_${system}_hdmaint_mbr.py --emulator qemu --personality pc --dos-source /path/to/dos33.img
+python3 tools/test_${system}_hdmaint_mbr.py --emulator pce --personality pc --dos-source /path/to/dos33.img
 ```
 
 Repeat with `--personality native`. Requires built HDMAINT, TYPE, both kernels,
@@ -288,7 +290,7 @@ source is read only; its bootstrap/system files are copied into a disposable
 fixture. Its original hash is checked again after testing. No DOS binaries
 are added to the repository.
 
-Fixtures stay inside Git-ignored `local/hdmaint-tests/`. Successful runs remove
+Fixtures stay inside the system temporary directory. Successful runs remove
 all disk images and copied system binaries, retaining screen captures, hashes
 and `results.json`. Failed runs retain their fixture for diagnosis; remove it
 after investigation. These tests cover CCP/M, not CP/M-86 or real hardware.

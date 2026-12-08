@@ -47,7 +47,7 @@ gendef.loc: gendef.obj gtoken.obj gscan.obj gemit.obj scd.obj
 	$(INTEL_PLM86) $< debug 'optimize(3)' xref
 
 check: gendef.cmd
-	python3 check.py
+	python3 test/check.py
 
 clean:
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn ccpmtest.img

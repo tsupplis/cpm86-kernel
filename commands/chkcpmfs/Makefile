@@ -43,21 +43,21 @@ chkcpmfs.loc: chkcpmfs.obj scd.obj rawio.obj Makefile
 	$(INTEL_PLM86) $< debug 'optimize(3)' xref
 
 clean:
-	rm -rf tests/__pycache__
+	rm -rf test/__pycache__
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn
 	rm -f *.mp? *.lnk
 
 check: all check-bdos
-	$(PYTHON) tests/parameters.py
+	$(PYTHON) test/parameters.py
 	@set -e; for file in $(TOOLS); do $(CMDINFO) $$file; done
 
 check-bdos: all
-	$(PYTHON) tests/check.py
-	$(PYTHON) tests/repairs.py
-	$(PYTHON) tests/saturation.py
-	$(PYTHON) tests/cache.py
+	$(PYTHON) test/check.py
+	$(PYTHON) test/repairs.py
+	$(PYTHON) test/saturation.py
+	$(PYTHON) test/cache.py
 
 check-live: all
 	$(MAKE) -C ../.. chkcpmfs-live-images
-	$(PYTHON) tests/live.py
-	$(PYTHON) tests/live_repair.py
+	$(PYTHON) test/live.py
+	$(PYTHON) test/live_repair.py

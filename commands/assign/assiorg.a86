@@ -48,7 +48,7 @@ nlogical	equ	5
 maxphys	equ	7
 stacktop	equ	0d90h	; initial SP inside the trailing zero-filled area
 
-; Bounds for tools/a86tool.py (the source ends on a paragraph boundary).
+
 data_org	equ	0736h
 image_end	equ	0da0h
 

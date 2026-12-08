@@ -25,7 +25,7 @@ Both images remain 19584 bytes. All pre-existing symbols retain their
 addresses. No cold-start or reclaimable disk-buffer storage is used.
 Frozen references and other platform BIOSes are unchanged.
 
-Validation: tools/century_check.py executes the built helper for all 100
+Validation: tools/test_century_display.py executes the built helper for all 100
 years, both century characters and equal/unequal display-cache contents:
 400 cases plus an ordinary-character case per kernel. It checks state,
 registers, flags, hook target and resident bounds. Binary and symbol-map

@@ -33,8 +33,8 @@ R/O protection, removal/retry and write-protection/retry passed.
 Host image comparisons, file readback and fsck.cpm checked persisted data.
 Recovery: 13/13 standard and 22/22 EXP cases passed. make check passed,
 including eight cache-helper cases and fixed-address/overlap checks.
-Tests: tools/recover.py, tools/recprobe.asm, tools/recstate.asm and
-tools/fdcheck.py. This validation does not establish real-hardware behaviour.
+Tests: tools/test_recovery.py, tools/recprobe.asm, tools/recstate.asm and
+tools/test_floppy_mapping.py. This validation does not establish real-hardware behaviour.
 
 Remaining limitation
 Four cross-drive cases still fail: Ctrl-C or full disk reset first selects

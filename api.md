@@ -43,7 +43,7 @@ PC BIOS configuration and clock contracts must not be assumed on those machines.
 | `S+20h` = `K:24C0h` | 17-byte `mm/dd/yy,hh:mm:ss` clock | TOD, shipped ATINIT and PC BIOS timer | Start address, separators and field sizes; do not insert century bytes |
 | `K:24D2h` | 14-byte status message | PC BIOS copies it to the status line; external writer not found | Address and 14-byte allocation |
 | `S+40h` = `K:24E0h` | Console width | CCP reads it directly; DDT86 reads `S+64` decimal; PC BIOS writes it | Address and byte size |
-| `K:253Fh` (EXP only) | Private disk-reset jump | BDOSEXP calls before BDOS 13 relogin, also reached by Ctrl-C | Near call with DS=kernel segment; preserves registers, flags undefined; invalidates floppy cache without I/O and preserves hard-disk cache. Pair BDOSEXP with PCBIOEXP |
+| `K:253Fh` (EXP PC BIOS) | Legacy private reset entry | Older EXP BDOS | Kept for binary compatibility. Current BDOS dispatches through `RSTVEC`. |
 | `K:254Eh` | Pointer to function-key definitions | FUNCTION and HDMAINT access definitions; SETUP copies them | Pointer slot stays here; definitions remain two sets of ten 20-byte entries. Their address is read from the slot |
 | `K:2550h` | Pointer to current/required disk byte (`DISK`) | Slot exported by PC BIOS; no external reader found in the local source scan | Preserve the exported pointer slot and one-byte disk value |
 | `K:2552h` | Pointer to serial settings | CONFIG accesses settings; SETUP copies them | Pointer slot stays here; preserve the two-byte settings layout |
@@ -78,7 +78,7 @@ Both BIOSes retain the existing BIOS entry points, 160K/320K DPB slots and
 resident code are appended. Hard-disk geometry handling is unchanged.
 
 The old runtime patch package is retired. Its instruction-replacement layout
-is not an API supported by the native BIOS. `tools/bioschk.py` verifies the
+is not an API supported by the native BIOS. `tools/test_bios_layout.py` verifies the
 native hook targets, preserved unrelated instructions and module boundaries.
 
 ## Raw disk and hardware contracts
@@ -132,6 +132,20 @@ PC-console input to `lineedit.lib`; other console routing retains the original
 editor. Recall stores at most 127 characters. This is an EXP enhancement,
 not an additional BDOS function or a CP/M Plus API claim.
 
-Private gateways at `K:53B0h` (editor), `53B3h` (abort cleanup), and `53B6h`
-(keyboard mapping) serve the EXP build only. Existing public addresses stay
-fixed. Dynamic BIOS allocation starts at `END_EDIT`, after editor storage.
+### Optional EXP BDOS hooks
+
+All installation slots are 16-bit near offsets in the writable kernel segment K.
+The PC BIOS installs them once at cold start (`INIT → INITEXT → INITHOOK`),
+using CS before DS is initialized. Warm boot retains the installed handlers.
+A port can leave any slot at its assembled default. Zero is an invalid offset
+for this interface. The EXP CCP requires no hook installation.
+
+| BDOS slot | Loaded default | EXP PC BIOS installs | Handler contract |
+|---|---|---|---|
+| `K:23C0h BUFVEC` | `RDCNBF` | `BUFEDIT` | Function 10. DS=kernel, ES=caller, INPARA=buffer offset. Fill the count and data per Function 10 and return near with ES=DS. |
+| `K:23C2h ABTVEC` | `HOOKRET` | `ABTEDIT` | Clean up console state and return near. BDOS then performs the disk reset itself. |
+| `K:23C4h RSTVEC` | `HOOKRET` | `FD_DRESET` | LGDSKV is clear, BX=0, DS=kernel. Notify the cache before relogin, preserve registers, return near. Flags are unspecified. |
+
+The EXP PC BIOS retains the editor entry at 53B0h, the former combined
+abort-and-reset entry at 53B3h, and its keyboard mapping entry at 53B6h.
+A non-PC BIOS can use the default BDOS paths without providing these entries.

@@ -37,7 +37,7 @@ and the shared loader at 900h. Copy CPM.SYS (or CCPM.SYS on supported media)
 with PIP's [R] option to complete a bootable disk. BIOS buffers occupy two
 16 KiB-aligned slots, each large enough for an 18-sector track.
 
-`tests/check.py` executes the linked CMD with simulated BIOS/XIOS, checking
+`test/check.py` executes the linked CMD with simulated BIOS/XIOS, checking
 parsing, geometry, boot bytes, verification, error handling and lock cleanup.
 Live new-format validation is tracked separately; simulated success alone
 does not establish firmware compatibility.

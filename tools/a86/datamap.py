@@ -222,7 +222,7 @@ def survey(binf, base, lines):
     lo, end = get_bounds(lines)
     if lo >= end:
         raise SystemExit('no data area: set the boundary first '
-                         '(a86tool.py boundary ... --set)')
+                         '(maint_asm_reconstruct.py boundary ... --set)')
     seen, _, tabs, _, _, _ = discover(binf, base, end, lo)
     get = image_bytes(binf, base)
     img = bytes(get(lo, end))

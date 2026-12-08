@@ -51,6 +51,6 @@ malformed ORG operands. `pcold.def` retains the pre-ORG PC definition for
 comparison with the original generator.
 This does not establish correctness for every geometry or error case.
 
-Distribution recipes and `tools/gendef.sh` use the rebuilt
+Distribution recipes and `tools/build_disk_tables.sh` use the rebuilt
 `commands/gendef/gendef.cmd`. The original `base/gendef.cmd` remains the
 reference used by `make check`.

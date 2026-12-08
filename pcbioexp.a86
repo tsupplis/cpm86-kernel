@@ -4394,8 +4394,38 @@ FD_DRESET_RET:
 
 ; INIT816 chooses the CPU-specific dispatch target that INITPUT wraps.
 INITEXT:
+	call	INITHOOK
 	call	INIT816
 	; Fall through to INITPUT and return directly to INIT.
 	include putexp.lib
+; Optional EXP BDOS hooks. INIT (cold boot) calls INITEXT -> INITHOOK
+; before the first CCP request. DS is not established yet. Write the three
+; near handler offsets through CS in the common writable kernel segment.
+; The slot names are imported from the BDOS symbol map via bdosbind.equ.
+; Install once per loaded kernel. Warm boot keeps the resident bindings.
+;
+; BUFVEC (23C0h), Function 10: replaces RDCNBF. DS=kernel, ES=caller,
+; INPARA holds the caller's buffer offset. BUFEDIT uses the original
+; editor for unsupported console routing. Complete the original buffer
+; contract and return with ES=DS, as RDCNBF does.
+; ABTVEC (23C2h), CONSTA: notification before BDOS resets the disks.
+; ABTEDIT restores the cursor and clears editor state, then returns near.
+; BDOS itself calls MRSDSY exactly once after this callback.
+; RSTVEC (23C4h), disk reset: BDOS has cleared LGDSKV, BX=0, DS=kernel.
+; FD_DRESET invalidates cached floppy data before relogin. Preserve the
+; registers and return near; flags are unspecified.
+;
+; A different BIOS may install any subset before enabling BDOS clients.
+; Leave unused slots at their loaded defaults (RDCNBF, RET, RET).
+; Never store zero. No BIOS vector extension is required by these slots.
+INITHOOK:
+	mov	cs:word ptr BUFVEC,offset BUFEDIT
+	mov	cs:word ptr ABTVEC,offset ABTEDIT
+	mov	cs:word ptr RSTVEC,offset FD_DRESET
+	ret
+; Retain the former private abort gateway for existing callers.
+OLDABT:
+	call	ABTEDIT
+	jmp	le_diskreset
 FD_END	equ	offset $
 	end

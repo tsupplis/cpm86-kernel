@@ -5,14 +5,14 @@ Origin: CCP/M-86 kernel/con/chario.cio. The editing, width calculation,
 suffix shifting, redraw and recall algorithms are adapted for one console.
 No runtime dependency on the CCP/M repository exists.
 
-BDOSEXP retains all original addresses. MRDCBF's three-byte JMP delegates
-at 53B0h; CONSTA's three-byte CALL delegates at 53B3h, clears editor mode,
-and invokes the original MRSDSY. Standard sources and images are unchanged.
+BDOSEXP dispatches Function 10 via BUFVEC. CONSTA calls ABTVEC and then
+MRSDSY. PCBIOEXP installs its handlers in INITHOOK at cold start.
+See api.md, Optional EXP BDOS hooks, for all installation points.
 PCBIOEXP's eight-byte keyboard-read sequence delegates to 53B6h without
 moving subsequent instructions. Non-editing keys keep original PFK handling.
 
 The appended LINEEDIT module calls generated, typed BDOS console bindings
-from BDOSBIND.EQU (tools/editbind.py). It never invokes INT E0h recursively.
+from BDOSBIND.EQU (tools/build_bdos_bindings.py). It never invokes INT E0h recursively.
 The original buffered input is retained for non-PC console routing, disabled
 wrapping, or an incomplete video escape sequence. Input preserves pending
 BDOS characters; output retains tab/control echo, Ctrl-S/C and printer echo.
@@ -30,8 +30,8 @@ Ten stack bytes hold cursor state. END_EDIT, rather than END816, is the
 start of dynamic DPH allocation. No existing BIOS data is relocated.
 The private editor gateways must remain after END816 and before END_EDIT.
 
-Validation: tools/edittest.py executes built machine code with scripted
-console boundaries. tools/pc816chk.py --editor checks real PCE keyboard,
+Validation: tools/test_editor.py executes built machine code with scripted
+console boundaries. tools/test_exp_bridge.py --editor checks real PCE keyboard,
 recall, wrapped display, SUBMIT, and native/8080 execution and abort recovery.
 Harness-only adapters replace console boundaries; production binaries are
 used for PCE. Fixed-address, module-overlap and baseline guards remain active.

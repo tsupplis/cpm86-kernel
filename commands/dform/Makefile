@@ -40,7 +40,7 @@ dform.cmd: dform.obj Makefile
 	  { echo "*** $<: assembly errors"; rm -f $@; exit 1; }
 
 check: all
-	python3 -B tests/check.py
+	python3 -B test/check.py
 
 clean:
 	rm -f *.cmd *.obj *.sym *.lst *.prn *.log *.mp? *.loc *.lnk $(INCS)

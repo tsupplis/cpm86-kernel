@@ -29,7 +29,7 @@ precedence, COM return/repeat, Ctrl-C/native/COM recovery, FCB/tail arguments,
 SUBMIT parameter expansion and mixed COM/CMD execution, file writes verified
 by host readback, and empty/oversized rejection. 8088/320K and 8086/320K passed
 native launching, SUBMIT, DIR/TYPE and unsupported COM rejection.
-Tests use disposable media (tools/pc816chk.py). A prior argument failure was
+Tests use disposable media (tools/test_exp_bridge.py). A prior argument failure was
 keyboard injection dropping ':'; shifted Semicolon fixes the harness. Feature
 fixtures are generated per test, and readiness permits the resident status line.
 
@@ -62,6 +62,6 @@ fixed and DPH_PTR reserves the additional code/data. Standard kernels are
 unchanged. EXP diagnostics use E/...; SAVE distinguishes arguments, create,
 write and close failures. BIOS message slots retain their original sizes.
 
-tools/pc816err.py executes built loader/SAVE paths with injected BDOS errors;
-tools/pc816chk.py exercises the real PCE kernel, including a 501-record COM.
+tools/test_exp_loader_errors.py executes built loader/SAVE paths with injected BDOS errors;
+tools/test_exp_bridge.py exercises the real PCE kernel, including a 501-record COM.
 Injected allocation/I/O failures do not constitute a physical-disk test.

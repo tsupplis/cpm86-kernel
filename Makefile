@@ -1,6 +1,6 @@
 # 320K disks store side 1 in reverse cylinder order (pcbios.a86 SETUP_INTREG),
 # so cpmtools has to work on an untwisted copy that is twisted back at the end.
-TWIST = python3 tools/cpm86twist.py
+TWIST = python3 tools/pack_floppy_order.py
 
 # Every distribution uses rebuilt tools wherever a commands/ counterpart exists.
 CMDDIR   = commands
@@ -119,8 +119,8 @@ ad88.h86: cpm.h86 ad88bios.h86
 
 ad88bios.h86: apdisks.lib
 
-apdisks.lib: apdisks.def tools/gendef.sh | commands
-	sh tools/gendef.sh apdisks '$$C'
+apdisks.lib: apdisks.def tools/build_disk_tables.sh | commands
+	sh tools/build_disk_tables.sh apdisks '$$C'
 
 cpm86.h86: cpm.h86 pcbios.h86
 	doscat cpm.h86 > cpm86.h86
@@ -150,80 +150,96 @@ cpmexp.h86: ccpexp.h86 bdosexp.h86
 	cpm86_asm86 $<
 
 # EXP-only 8080 bridge: bindings follow the assembled CCP; no runtime patches.
-ccpexp.equ: ccpexp.h86 tools/expbind.py
-	python3 -B tools/expbind.py
+ifeq ($(wildcard ccpexp.sym),)
+.PHONY: need-ccp-symbols
+ccpexp.h86: need-ccp-symbols
+endif
+ccpexp.sym: ccpexp.h86
+	@test -s $@
 
-bdosbind.equ: bdosexp.h86 tools/editbind.py
-	python3 -B tools/editbind.py
+ccpexp.equ: ccpexp.sym tools/build_ccp_bindings.py
+	python3 -B tools/build_ccp_bindings.py $< $@
+
+# ASM86 emits the load image and symbol table together. Reassemble the
+# image if its companion is missing, before either output is consumed.
+ifeq ($(wildcard bdosexp.sym),)
+.PHONY: need-bdos-symbols
+bdosexp.h86: need-bdos-symbols
+endif
+bdosexp.sym: bdosexp.h86
+	@test -s $@
+
+bdosbind.equ: bdosexp.sym tools/build_bdos_bindings.py
+	python3 -B tools/build_bdos_bindings.py $< $@
 
 pcbioexp.h86: putexp.lib pc816.lib pc816x.lib ccpexp.equ bdosbind.equ lineedit.lib
 
 # GENDEF supplies DPBs only. Symbolic ORGs in PCDISKS.DEF use placement
 # constants defined by each BIOS; headers and buffers remain BIOS-owned.
-pcdisks.lib: pcdisks.def tools/gendef.sh commands/gendef/gendef.plm commands/gendef/glit.plb commands/gendef/gtoken.plm | commands
-	sh tools/gendef.sh pcdisks '$$BC'
+pcdisks.lib: pcdisks.def tools/build_disk_tables.sh commands/gendef/gendef.plm commands/gendef/glit.plb commands/gendef/gtoken.plm | commands
+	sh tools/build_disk_tables.sh pcdisks '$$BC'
 
 pcbios.h86 pcbioexp.h86: pcfloppy.lib pcdisks.lib
 
 # Images
 
-cpm86-1440-at.img: commands cpm.sys Makefile diskdefs tools/cpm86cfgsec.py
+cpm86-1440-at.img: commands cpm.sys Makefile diskdefs tools/pack_config_sector.py
 	python3 -c "open('$@.wrk','wb').write(bytes([0xE5])*1474560)"
 	mkfs.cpm -f cpm86-1440 $@.wrk
 	dd if=commands/dskmaint/bootsect.bin of=$@.wrk bs=1 conv=notrunc
 	printf '\001\220' | dd of=$@.wrk bs=1 seek=510 conv=notrunc
 	dd if=commands/dskmaint/loader.bin of=$@.wrk bs=1 seek=2304 conv=notrunc
-	python3 tools/cpm86cfgsec.py $@.wrk atinit
+	python3 tools/pack_config_sector.py $@.wrk atinit
 	cpmcp -T raw -f cpm86-1440 $@.wrk cpm.sys 0:CPM.SYS
 	cpmcp -T raw -f cpm86-1440 $@.wrk extra/atinit.cmd 0:ATINIT.CMD
 	cpmcp -T raw -f cpm86-1440 $@.wrk $(ALLTOOLS) $(MAINTTOOLS) 0:
 	cpmls -T raw -F -f cpm86-1440 $@.wrk '0:*.*'
 	mv $@.wrk $@
 
-cpm86-720-at.img: commands cpm.sys Makefile diskdefs tools/cpm86cfgsec.py
+cpm86-720-at.img: commands cpm.sys Makefile diskdefs tools/pack_config_sector.py
 	python3 -c "open('$@.wrk','wb').write(bytes([0xE5])*737280)"
 	mkfs.cpm -f cpm86-720 $@.wrk
 	dd if=commands/dskmaint/bootsect.bin of=$@.wrk bs=1 conv=notrunc
 	printf '\001\110' | dd of=$@.wrk bs=1 seek=510 conv=notrunc
 	dd if=commands/dskmaint/loader.bin of=$@.wrk bs=1 seek=2304 conv=notrunc
-	python3 tools/cpm86cfgsec.py $@.wrk atinit
+	python3 tools/pack_config_sector.py $@.wrk atinit
 	cpmcp -T raw -f cpm86-720 $@.wrk cpm.sys 0:CPM.SYS
 	cpmcp -T raw -f cpm86-720 $@.wrk extra/atinit.cmd 0:ATINIT.CMD
 	cpmcp -T raw -f cpm86-720 $@.wrk $(ALLTOOLS) 0:
 	cpmls -T raw -F -f cpm86-720 $@.wrk '0:*.*'
 	mv $@.wrk $@
 
-cpm86-exp-1440-at.img: commands cpmexp.sys Makefile diskdefs tools/cpm86cfgsec.py
+cpm86-exp-1440-at.img: commands cpmexp.sys Makefile diskdefs tools/pack_config_sector.py
 	python3 -c "open('$@.wrk','wb').write(bytes([0xE5])*1474560)"
 	mkfs.cpm -f cpm86-1440 $@.wrk
 	dd if=commands/dskmaint/bootsect.bin of=$@.wrk bs=1 conv=notrunc
 	printf '\001\220' | dd of=$@.wrk bs=1 seek=510 conv=notrunc
 	dd if=commands/dskmaint/loader.bin of=$@.wrk bs=1 seek=2304 conv=notrunc
-	python3 tools/cpm86cfgsec.py $@.wrk atinit
+	python3 tools/pack_config_sector.py $@.wrk atinit
 	cpmcp -T raw -f cpm86-1440 $@.wrk cpmexp.sys 0:CPM.SYS
 	cpmcp -T raw -f cpm86-1440 $@.wrk extra/atinit.cmd 0:ATINIT.CMD
 	cpmcp -T raw -f cpm86-1440 $@.wrk $(EXPALLTOOLS) $(MAINTTOOLS) 0:
 	cpmls -T raw -F -f cpm86-1440 $@.wrk '0:*.*'
 	mv $@.wrk $@
 
-cpm86-exp-720-at.img: commands cpmexp.sys Makefile diskdefs tools/cpm86cfgsec.py
+cpm86-exp-720-at.img: commands cpmexp.sys Makefile diskdefs tools/pack_config_sector.py
 	python3 -c "open('$@.wrk','wb').write(bytes([0xE5])*737280)"
 	mkfs.cpm -f cpm86-720 $@.wrk
 	dd if=commands/dskmaint/bootsect.bin of=$@.wrk bs=1 conv=notrunc
 	printf '\001\110' | dd of=$@.wrk bs=1 seek=510 conv=notrunc
 	dd if=commands/dskmaint/loader.bin of=$@.wrk bs=1 seek=2304 conv=notrunc
-	python3 tools/cpm86cfgsec.py $@.wrk atinit
+	python3 tools/pack_config_sector.py $@.wrk atinit
 	cpmcp -T raw -f cpm86-720 $@.wrk cpmexp.sys 0:CPM.SYS
 	cpmcp -T raw -f cpm86-720 $@.wrk extra/atinit.cmd 0:ATINIT.CMD
 	cpmcp -T raw -f cpm86-720 $@.wrk $(EXPALLTOOLS) 0:
 	cpmls -T raw -F -f cpm86-720 $@.wrk '0:*.*'
 	mv $@.wrk $@
 
-cpm86-320-at.img: commands cpm.sys Makefile diskdefs tools/mk320.py tools/cpm86twist.py \
-    tools/cpm86cfgsec.py
-	python3 tools/mk320.py $@.wrk --format cpm86-320 \
+cpm86-320-at.img: commands cpm.sys Makefile diskdefs tools/pack_floppy_320.py tools/pack_floppy_order.py \
+    tools/pack_config_sector.py
+	python3 tools/pack_floppy_320.py $@.wrk --format cpm86-320 \
 	    --boot commands/dskmaint/bootsect.bin --loader commands/dskmaint/loader.bin
-	python3 tools/cpm86cfgsec.py $@.wrk atinit
+	python3 tools/pack_config_sector.py $@.wrk atinit
 	cpmcp -f cpm86-320 $@.wrk cpm.sys 0:CPM.SYS
 	cpmcp -f cpm86-320 $@.wrk extra/atinit.cmd 0:ATINIT.CMD
 	cpmcp -f cpm86-320 $@.wrk $(CORETOOLS) $(ASMTOOLS) 0:
@@ -231,11 +247,11 @@ cpm86-320-at.img: commands cpm.sys Makefile diskdefs tools/mk320.py tools/cpm86t
 	$(TWIST) twist $@.wrk $@
 	rm -f $@.wrk
 
-cpm86-exp-320-at.img: commands cpmexp.sys Makefile diskdefs tools/mk320.py tools/cpm86twist.py \
-    tools/cpm86cfgsec.py
-	python3 tools/mk320.py $@.wrk --format cpm86-320 \
+cpm86-exp-320-at.img: commands cpmexp.sys Makefile diskdefs tools/pack_floppy_320.py tools/pack_floppy_order.py \
+    tools/pack_config_sector.py
+	python3 tools/pack_floppy_320.py $@.wrk --format cpm86-320 \
 	    --boot commands/dskmaint/bootsect.bin --loader commands/dskmaint/loader.bin
-	python3 tools/cpm86cfgsec.py $@.wrk atinit
+	python3 tools/pack_config_sector.py $@.wrk atinit
 	cpmcp -f cpm86-320 $@.wrk cpmexp.sys 0:CPM.SYS
 	cpmcp -f cpm86-320 $@.wrk extra/atinit.cmd 0:ATINIT.CMD
 	cpmcp -f cpm86-320 $@.wrk $(CORETOOLS) $(ASMTOOLS) 0:
@@ -243,8 +259,8 @@ cpm86-exp-320-at.img: commands cpmexp.sys Makefile diskdefs tools/mk320.py tools
 	$(TWIST) twist $@.wrk $@
 	rm -f $@.wrk
 
-cpm86-320.img: commands cpm.sys Makefile diskdefs tools/mk320.py tools/cpm86twist.py
-	python3 tools/mk320.py $@.wrk --format cpm86-320 \
+cpm86-320.img: commands cpm.sys Makefile diskdefs tools/pack_floppy_320.py tools/pack_floppy_order.py
+	python3 tools/pack_floppy_320.py $@.wrk --format cpm86-320 \
 	    --boot commands/dskmaint/bootsect.bin --loader commands/dskmaint/loader.bin
 	cpmcp -f cpm86-320 $@.wrk cpm.sys 0:CPM.SYS
 	cpmcp -f cpm86-320 $@.wrk $(CORETOOLS) $(ASMTOOLS) 0:
@@ -252,8 +268,8 @@ cpm86-320.img: commands cpm.sys Makefile diskdefs tools/mk320.py tools/cpm86twis
 	$(TWIST) twist $@.wrk $@
 	rm -f $@.wrk
 
-cpm86-exp-320.img: commands cpmexp.sys Makefile diskdefs tools/mk320.py tools/cpm86twist.py
-	python3 tools/mk320.py $@.wrk --format cpm86-320 \
+cpm86-exp-320.img: commands cpmexp.sys Makefile diskdefs tools/pack_floppy_320.py tools/pack_floppy_order.py
+	python3 tools/pack_floppy_320.py $@.wrk --format cpm86-320 \
 	    --boot commands/dskmaint/bootsect.bin --loader commands/dskmaint/loader.bin
 	cpmcp -f cpm86-320 $@.wrk cpmexp.sys 0:CPM.SYS
 	cpmcp -f cpm86-320 $@.wrk $(CORETOOLS) $(ASMTOOLS) 0:
@@ -261,24 +277,24 @@ cpm86-exp-320.img: commands cpmexp.sys Makefile diskdefs tools/mk320.py tools/cp
 	$(TWIST) twist $@.wrk $@
 	rm -f $@.wrk
 
-cpm86-320-dev.img: commands Makefile diskdefs tools/mk320.py tools/cpm86twist.py
-	python3 tools/mk320.py $@.wrk --format cpm86-320 \
+cpm86-320-dev.img: commands Makefile diskdefs tools/pack_floppy_320.py tools/pack_floppy_order.py
+	python3 tools/pack_floppy_320.py $@.wrk --format cpm86-320 \
 	    --boot commands/dskmaint/bootsect.bin --loader commands/dskmaint/loader.bin
 	cpmcp -f cpm86-320 $@.wrk $(PIP) $(SUBMIT) $(ED) $(DEVTOOLS) 0:
 	cpmls -F -f cpm86-320 $@.wrk '0:*.*'
 	$(TWIST) twist $@.wrk $@
 	rm -f $@.wrk
 
-cpm86-8080.img: commands $(CPM80FILES) Makefile diskdefs tools/mk320.py tools/cpm86twist.py cpm80/
-	python3 tools/mk320.py $@.wrk --format cpm86-320 \
+cpm86-8080.img: commands $(CPM80FILES) Makefile diskdefs tools/pack_floppy_320.py tools/pack_floppy_order.py cpm80/
+	python3 tools/pack_floppy_320.py $@.wrk --format cpm86-320 \
 	    --boot commands/dskmaint/bootsect.bin --loader commands/dskmaint/loader.bin
 	cpmcp -f cpm86-320 $@.wrk $(CPM80FILES) $(RUNZ80) 0:
 	cpmls -F -f cpm86-320 $@.wrk '0:*.*'
 	$(TWIST) twist $@.wrk $@
 	rm -f $@.wrk
 
-cpm86-chkcpmfs.img: commands cpm.sys Makefile diskdefs tools/mk320.py tools/cpm86twist.py
-	python3 tools/mk320.py $@.wrk --format cpm86-320 \
+cpm86-chkcpmfs.img: commands cpm.sys Makefile diskdefs tools/pack_floppy_320.py tools/pack_floppy_order.py
+	python3 tools/pack_floppy_320.py $@.wrk --format cpm86-320 \
 	    --boot commands/dskmaint/bootsect.bin --loader commands/dskmaint/loader.bin
 	cpmcp -f cpm86-320 $@.wrk cpm.sys 0:CPM.SYS
 	cpmcp -f cpm86-320 $@.wrk $(PIP) $(STAT) $(CHKCPMFS) $(MAINTTOOLS) 0:
@@ -291,9 +307,9 @@ chkcpmfs-live-images: cpm86-chkcpmfs.img
 
 dist: disks.zip
 
-disks.zip: Makefile $(DIST_DISKS) README.md LICENSE.md LICENSE-bis.md diskdefs tools/cpm86twist.py
+disks.zip: Makefile $(DIST_DISKS) README.md LICENSE.md LICENSE-bis.md diskdefs tools/pack_floppy_order.py
 	$(RM) $@.tmp.zip
-	zip -j $@.tmp.zip $(DIST_DISKS) README.md LICENSE.md LICENSE-bis.md diskdefs tools/cpm86twist.py
+	zip -j $@.tmp.zip $(DIST_DISKS) README.md LICENSE.md LICENSE-bis.md diskdefs tools/pack_floppy_order.py
 	mv $@.tmp.zip $@
 
 # Test
@@ -308,17 +324,17 @@ test-exp: dist
 
 # Frozen references and pinned hashes guard source cleanup against code drift.
 .PHONY: check
-check: cpm.sys cpmorg.sys cpmexp.sys commands tools/kernel_check.py tools/kernel_check_test.py \
+check: cpm.sys cpmorg.sys cpmexp.sys commands tools/test_kernel_baseline.py tools/test_kernel_guards.py \
     tools/kernel-baseline.json
 	$(MAKE) -C commands/disk check
-	python3 tools/kernel_check.py
-	python3 tools/bioschk.py
-	python3 tools/fdcheck.py
-	python3 tools/rtc_check.py
-	python3 tools/pc816err.py
-	python3 -B tools/century_check.py
-	python3 -B tools/edittest.py
-	python3 tools/kernel_check_test.py
+	python3 tools/test_kernel_baseline.py
+	python3 tools/test_bios_layout.py
+	python3 tools/test_floppy_mapping.py
+	python3 tools/test_cpm86_rtc_date.py
+	python3 tools/test_exp_loader_errors.py
+	python3 -B tools/test_century_display.py
+	python3 -B tools/test_editor.py
+	python3 tools/test_kernel_guards.py
 	$(MAKE) -C commands/chkcpmfs check-bdos
 
 # Raw floppy maintenance checks; live tests use disposable images only.
@@ -327,27 +343,27 @@ check-disk:
 	$(MAKE) -C commands/disk check
 
 check-disk-live: all
-	python3 tools/disk_live_check.py
+	python3 tools/test_cpm86_disk_commands_live.py
 
 # Native floppy boot/read/write tests on both BIOS variants.
 .PHONY: check-floppy-live
 check-floppy-live: cpm.sys cpmexp.sys commands
-	python3 tools/fdboot.py
+	python3 tools/test_cpm86_floppy_boot.py
 
 # Execute built hard-disk capacity/addressing routines; no physical disks.
 .PHONY: check-hd-capacity
 check-hd-capacity: cpm.sys cpmexp.sys
 	$(MAKE) -C commands/hdmaint check
-	python3 tools/hd_capacity_check.py
+	python3 tools/test_hd_capacity.py
 
 # EXP execution and command-line editing use disposable PCE images.
 .PHONY: check-exp-live check-reconstruction
 check-exp-live: cpmexp.sys commands
-	python3 tools/pc816chk.py --editor
+	python3 tools/test_exp_bridge.py --editor
 
 # Manual reconstruction tooling is independent of the production build.
 check-reconstruction:
-	python3 tools/a86selftest.py
+	python3 tools/test_asm_reconstruction.py
 
 # Clean
 

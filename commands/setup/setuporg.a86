@@ -57,7 +57,7 @@ soundactsoff	equ	004e7h
 fiddsactsoff	equ	0053bh
 diskactsoff	equ	005efh
 
-; Bounds for tools/a86tool.py.
+; Bounds for tools/maint_asm_reconstruct.py.
 data_org	equ	093ch
 image_end	equ	1e90h
 

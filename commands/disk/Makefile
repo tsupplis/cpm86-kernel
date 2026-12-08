@@ -39,7 +39,7 @@ dcomp.cmd: BSSPARAS=3072
 	  { echo "*** $<: assembly errors"; rm -f $@; exit 1; }
 
 check: all
-	python3 ../../tools/dsktest.py
+	python3 test/test_disk_commands.py
 
 clean:
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn

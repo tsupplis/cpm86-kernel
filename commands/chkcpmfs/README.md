@@ -110,7 +110,7 @@ across all three OS versions. Repair tests cover cancellation, ambiguous
 metadata, timestamp matching, every selected read/write failure position,
 committed prefixes and retry after interruption.
 
-`make check-live` uses disposable images under `private/` and the local
+`make check-live` uses disposable images in a temporary directory and the local
 source-built kernel. CP/M and CCP/M cover 320K, 720K, 1200K and 1440K;
 CDOS retains its 320K and FAT-refusal cases. Larger fixtures exercise
 two-byte block numbers above 255 and files spanning high extent numbers.
@@ -126,7 +126,7 @@ records, unrelated directory entries, reserved tracks and all file data.
 | `chkcpmfs.plm` | Shared detection, conservative repair planning and confirmations |
 | `rawio.a86` | Guarded local BIOS/XIOS directory I/O and lock/state lifecycle |
 | `scd.a86` | Existing PL/M startup and BDOS interface |
-| `tests/` | Compiled command tests and disposable native verification |
+| `test/` | Compiled command tests and disposable native verification |
 
 ## Native planning-read cache
 

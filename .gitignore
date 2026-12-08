@@ -58,4 +58,4 @@ extra/*.cmd
 !/pcfloppy.lib
 
 commands/dform/*.inc
-commands/dform/tests/__pycache__/
+commands/dform/test/__pycache__/

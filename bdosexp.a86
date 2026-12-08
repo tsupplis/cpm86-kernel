@@ -61,13 +61,8 @@ VSTDMS	equ	VBIOS+33h	; set DMA segment
 VGTMRT	equ	VBIOS+36h	; get memory region table
 VGTIOB	equ	VBIOS+39h	; get I/O byte
 VSTIOB	equ	VBIOS+3Ch	; Set I/O byte
-VDSRST	equ	VBIOS+3Fh	; EXP private: invalidate floppy cache on reset
 
 	cseg
-	org 053b0h
-LE_ENTRY:
-	org 053b3h
-LE_ABORT_GATE:
 	org	0
 TOP:				; dummy for tagged label
     ; Digital Research patch 13.
@@ -129,8 +124,6 @@ PATCH15_AX:
 END_PATCH15:
 	jmp	STLDBD
 
-; Sixteen-byte helper occupies the previously unused patch gap.
-	org	0A60h
 BLTSHI:
 	xor	dx,dx
 BLTSHIL:
@@ -139,8 +132,15 @@ BLTSHIL:
 	dec	cl
 	jnz	BLTSHIL
 	mov	TGSHI,dx
+HOOKRET:				; shared near return for optional callbacks
 	ret
 
+; Keep the original three-byte branches at the BDOS call sites.
+BUFENT:
+	jmp	cs:word ptr BUFVEC
+ABTRST:
+	call cs:word ptr ABTVEC
+	jmp	MRSDSY
 ; The inactive IBM VINIT experiment is omitted from these comments.
 	org	0A80h
 
@@ -220,8 +220,7 @@ MGTSAD:
 	org	0AF7h
 DSRST:
 	mov	LGDSKV,bx		; clear login disk vector
-	call	TOP+VDSRST
-	ret
+	jmp	cs:word ptr RSTVEC
 
 ; BDOS normal top
 
@@ -1674,7 +1673,7 @@ CONSTS:
 CONSTA:				; abort
 	mov	PCARIG,0		; clear carriage position
     ; inline with order in orig CP/M-86 for XT;
-	call	LE_ABORT_GATE			; EXP editor cleanup, then MRSDSY
+	call	ABTRST			; EXP editor cleanup, then MRSDSY
 	cmp	CNUMCB,0
 	jne	CONSTM			; some memory used
 	mov	al,OTPARB		; get submit file mode
@@ -2041,7 +2040,7 @@ MBUFPR:
 
 MRDCBF:
 	mov	es,INDSEG
-	jmp	LE_ENTRY			; EXP line-editor gateway
+	jmp	BUFENT			; EXP line-editor gateway
 
 ; 11:get console status
 
@@ -4110,6 +4109,16 @@ CBADSC	db	'BADSECTOR$'
 CSELCT	db	'SELECT$'
 CROFIL	db	'FILE '
 CRODSK	db	'R/O$'
+
+; Optional BIOS hooks, near offsets in the common kernel segment.
+; All three slots hold callable offsets, including when no BIOS hooks are
+; installed. BUFVEC owns Function 10, ABTVEC is pre-reset cleanup only,
+; and RSTVEC receives a register-preserving notification before relogin.
+; See INITHOOK in PCBIOEXP for installation timing and entry contracts.
+	org	23C0h
+BUFVEC	dw	offset RDCNBF
+ABTVEC	dw	offset HOOKRET
+RSTVEC	dw	offset HOOKRET
 
 ; Everything below here is positional: the BIOS reads usrcod/modabt/curdrv and
 ; The clock block at hard-coded offsets (pcbioexp.a86 org 24A5h/24AFh/24B7h/

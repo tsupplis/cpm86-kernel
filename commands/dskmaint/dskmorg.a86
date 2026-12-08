@@ -26,7 +26,6 @@
 ;
 ;*****************************************************************************
 
-; Bounds for tools/a86tool.py: where the data starts and the image ends.
 data_org	equ	0734h
 image_end	equ	1060h
 

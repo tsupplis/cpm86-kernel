@@ -38,7 +38,7 @@ reads return FFh and port writes are ignored.
 With the CCP/M-86 reference media built, `make -C commands/runz80 check-live` boots one
 disposable Native TMP image in PCE. From a port, keep the CCP/M-86 checkout
 alongside it or set `CCPM86_ROOT` to its path. Override `PCE` for a headless binary.
-The runner and RUNZ80-specific guest fixtures are in `tests/`. They check
+The runner and RUNZ80-specific guest fixtures are in `test/`. They check
 instructions, loader limits, arguments, sequential copying, wildcard search
 and random file access, plus edited console input and raw BIOS I/O.
 The host checks the modified files byte for byte.
@@ -59,14 +59,14 @@ pinned exerciser images. The release CPU executes the original Z80 register
 setup, instruction and state capture. An 8086 test driver enumerates the
 vectors and compares each group with its original expected CRC.
 
-    make -C commands/runz80 check-zex-vectors ZEX_DIR=/path/to/roms
+    make -C commands/runz80 check-zex-vectors
 
 The long PCE regressions run Frank Cringle’s original exerciser images
-against the packaged RUNZ80. Set `ZEX_DIR` to the directory containing
-the two upstream `.cim` files.
+against the packaged RUNZ80. The images and corresponding sources are in `tools/zex/`
+from `superzazu/z80` revision `d64fe10`.
 
-    make -C commands/runz80 check-zexdoc ZEX_DIR=/path/to/roms
-    make -C commands/runz80 check-zexall ZEX_DIR=/path/to/roms
+    make -C commands/runz80 check-zexdoc
+    make -C commands/runz80 check-zexall
 
 `check-zex` runs both. Each suite must report all 67 CRC groups as OK,
 print `Tests complete` and return to TMP. The default timeout is 86,400

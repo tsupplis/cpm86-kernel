@@ -56,7 +56,7 @@ tailbuf		equ	0080h		; base page command tail, also the DMA buffer
 maxdef		equ	14h
 widths		equ	15h
 
-; Bounds for tools/a86tool.py: where the data starts and the image ends.
+; Bounds for tools/maint_asm_reconstruct.py: where the data starts and the image ends.
 data_org	equ	0550h
 image_end	equ	0780h
 

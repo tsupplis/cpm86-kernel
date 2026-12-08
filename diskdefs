@@ -22,7 +22,7 @@ end
 # NOTE: this describes the CP/M *logical* track order. On a physical disk the
 # BIOS lays side 1 down in reverse cylinder order (pcbios.a86 SETUP_INTREG:
 # track<40 -> cyl=track/head 0; else cyl=79-track/head 1), so a raw CHS image
-# must be run through tools/cpm86twist.py before and after using cpmtools.
+# must be run through tools/pack_floppy_order.py before and after using cpmtools.
 # Replaces the stock ibmpc-514ds, which assumes a linear layout and 156 blocks.
 diskdef cpm86-320
   seclen 512
@@ -48,7 +48,7 @@ diskdef ccpm86-320
 end
 
 # Native larger floppies use physical images. LibDsk handles their reversed
-# second-side ordering directly; do not run cpm86twist on these formats.
+# second-side ordering directly; do not run pack_floppy_order on these formats.
 diskdef cpm86-720
   libdsk:format ibm720
   seclen 512
