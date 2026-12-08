@@ -26,8 +26,8 @@ def test(case):
     variant, size = case
     folder = Path(tempfile.mkdtemp(prefix='cpm-feature-'))
     name = 'cpm86-' + ('exp-' if variant == 'exp' else '') + str(size)
-    shutil.copyfile(root / (name + '-at.img'), folder / 'floppy.img')
-    shutil.copyfile(root / 'diskdefs', folder / 'diskdefs')
+    shutil.copyfile(root / 'media' / (name + '-at.img'), folder / 'floppy.img')
+    shutil.copyfile(root / 'media/diskdefs', folder / 'diskdefs')
     fmt = 'cpm86-' + str(size)
     for source, target in [(fixture / 'hdtest.cmd', 'HDTEST.CMD'),
                            (root / 'commands/chkcpmfs/chkcpmfs.cmd', 'CHKCPMFS.CMD')]:
@@ -53,10 +53,10 @@ def test(case):
     (folder / 'hard.img').write_bytes(image)
     cylinders = len(image) // (heads * spt * 512)
     del image
-    config = (root / (name + '.cfg')).read_text()
+    config = (root / 'media' / (name + '.cfg')).read_text()
     config = config.replace('driver = "sdl"', 'driver = "null"').replace('sdl:lowpass=5000', 'null')
     config = re.sub(r'(?m)^path\s*=\s*"([^"\n]+)"',
-                    lambda m: 'path = "' + str((root / m[1]).resolve()) + '"', config)
+                    lambda m: 'path = "' + str((root / 'media' / m[1]).resolve()) + '"', config)
     config = re.sub(r'floppy_disk_drives\s*=\s*\d+', 'floppy_disk_drives = 2', config)
     config = re.sub(r'disk\s*\{.*?\}', '', config, flags=re.S)
     config += '\ndisk { drive=0 type="auto" file="floppy.img" }\n'

@@ -1,6 +1,6 @@
 # Building and testing
 
-`make -C kernel` builds the six system images in `kernel/`. At the project root, `make` also builds commands and `make dist` packages the floppy images.
+`make -C kernel` builds the six system images in `kernel/`. At the project root, `make` also builds commands and creates the floppy images in `media/`. `make dist` copies the release images to the root and packages them in `disks.zip`.
 
 The CP/M-86 cross development toolkit [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) is used for building kernels, tools and distribution.
 

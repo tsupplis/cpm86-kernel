@@ -17,12 +17,12 @@ for kernel in ('cpmorg.sys', 'cpm.sys', 'cpmexp.sys'):
     assert pointer == 0x3a2b and image[128 + pointer:130 + pointer] == b'CC', kernel
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        shutil.copy(ROOT / 'diskdefs', work)
+        shutil.copy(ROOT / 'media/diskdefs', work)
         media(work, 'boot', 320, [(ROOT / "kernel" / kernel, 'cpm.sys'),
                                   (ROOT / 'commands/config/config.cmd', 'config.cmd')])
-        cfg = (ROOT / 'cpm86-exp-320.cfg').read_text()
+        cfg = (ROOT / 'media/cpm86-exp-320.cfg').read_text()
         cfg = re.sub(r'disk\s*\{[^}]*\}', '', cfg)
-        cfg = cfg.replace('"rom"', f'"{ROOT / "rom"}"')
+        cfg = cfg.replace('"rom"', f'"{ROOT / "media/rom"}"')
         cfg += '\ndisk { drive=0 type="auto" file="boot.img" }\n'
         cfg += '\nserial { uart="8250" address=0x2f8 irq=3 driver="null" }\n'
         (work / 'test.cfg').write_text(cfg.replace('sdl:lowpass=5000', 'null'))

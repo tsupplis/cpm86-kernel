@@ -332,11 +332,11 @@ All standard and EXP system disks include `dredix.cmd`, `help.edx` (F7 help) and
 | Image constraint | Detail |
 | --- | --- |
 
-PCE launchers: `./cpm86-320`, `./cpm86-720`, `./cpm86-1440`, `./cpm86-exp`, `./cpm86-exp-720`, `./cpm86-exp-1440`. Shortcuts: `make test`, `make test-320`, `make test-exp`.
+PCE launchers: `./media/cpm86-320`, `./media/cpm86-720`, `./media/cpm86-1440`, `./media/cpm86-exp-320`, `./media/cpm86-exp-720`, `./media/cpm86-exp-1440`. Shortcuts: `make test`, `make test-320`, `make test-exp`.
 
 ## cpmtools formats
 
-Use [cpmtools 2.23](https://www.moria.de/~michael/cpmtools/) with libdsk, available through Homebrew. Run it from the repository root to use `./diskdefs`; local definitions replace the system file.
+Use [cpmtools 2.23](https://www.moria.de/~michael/cpmtools/) with libdsk, available through Homebrew. Run it from the `media/` to use its `diskdefs`; local definitions replace the system file.
 
 All formats use `os 2.2`. Using `os 3` adds an unwanted CP/M Plus label to the directory.
 

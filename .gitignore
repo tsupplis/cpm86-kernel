@@ -35,6 +35,7 @@ commands/asm80/*.hex
 commands/asm80/*.com
 commands/hexcom/*.hex
 commands/hexcom/*.com
+commands/dredix/*.inp
 extra/*.bin
 extra/*.obj
 extra/*.com

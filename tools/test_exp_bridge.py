@@ -22,7 +22,7 @@ def check(cpu, media, editor=False, kernel=ROOT / 'kernel' / 'cpmexp.sys'):
     def run(*args):
         return subprocess.run(args, cwd=folder, check=True, capture_output=True)
 
-    (folder / 'diskdefs').write_bytes((ROOT / 'diskdefs').read_bytes())
+    (folder / 'diskdefs').write_bytes((ROOT / 'media/diskdefs').read_bytes())
     fmt = {'320': 'cpm86-320', '720': 'cpm86-720', '1440': 'cpm86-1440'}[media]
     if media == '320':
         run('python3', str(ROOT/'tools/pack_floppy_320.py'), 'work.img', '--format', 'cpm86-320', '--boot',
@@ -277,8 +277,8 @@ guard_end equ 7000h
         run('python3', str(ROOT / 'tools/pack_floppy_order.py'), 'twist', 'work.img', 'boot.img')
     else:
         (folder/'boot.img').write_bytes((folder/'work.img').read_bytes())
-    cfg = (ROOT / 'cpm86-exp-320.cfg').read_text()
-    cfg = re.sub(r'(?m)^path\s*=.*', 'path = "' + str(ROOT / 'rom') + '"', cfg)
+    cfg = (ROOT / 'media/cpm86-exp-320.cfg').read_text()
+    cfg = re.sub(r'(?m)^path\s*=.*', 'path = "' + str(ROOT / 'media/rom') + '"', cfg)
     cfg = re.sub(r'disk\s*\{.*?\}', '', cfg, flags=re.S)
     cfg = cfg.replace('model = "8088"', f'model = "{cpu}"')
     cfg = cfg.replace('driver = "sdl"', 'driver = "null"').replace('sdl:lowpass=5000', 'null')

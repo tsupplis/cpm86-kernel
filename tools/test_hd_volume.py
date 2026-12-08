@@ -168,8 +168,8 @@ buffer times 128 db 0
 stacktop:
 '''
 (F/'hdtest.asm').write_text(asm);run('nasm','-f','bin','hdtest.asm','-o','hdtest.bin');payload=(F/'hdtest.bin').read_bytes();paras=math.ceil(len(payload)/16);header=bytearray(128);header[0]=1;struct.pack_into('<HHHH',header,1,paras,0,paras,0);(F/'hdtest.cmd').write_bytes(header+payload+bytes(paras*16-len(payload)))
-config=ROOT/('media/cdos86.cfg' if cdos else 'media/ccpm86.cfg' if ccpm else 'cpm86-320.cfg')
-shutil.copyfile(ROOT/('media/diskdefs' if ccpm or cdos else 'diskdefs'),F/'diskdefs')
+config=ROOT/('media/cdos86.cfg' if cdos else 'media/ccpm86.cfg' if ccpm else 'media/cpm86-320.cfg')
+shutil.copyfile(ROOT/'media/diskdefs',F/'diskdefs')
 bootbase=ROOT/('media/cdos86base.img' if cdos else 'media/ccpm86base.img') if ccpm or cdos else F/'empty.img'
 if not (ccpm or cdos):
     run('python3', str(TOOLS/'pack_floppy_320.py'), str(bootbase), '--format', 'cpm86-320', '--boot',

@@ -45,7 +45,7 @@ def digest_range(path, start, end):
 shutil.copyfile(CMD,F/'hdmaint.cmd')
 kernel = R/'kernel' / ('cpmexp.sys' if A.personality=='experimental' else 'cpm.sys')
 shutil.copyfile(kernel,F/'cpm.sys')
-shutil.copyfile(R/'diskdefs', F/'diskdefs')
+shutil.copyfile(R/'media/diskdefs', F/'diskdefs')
 run('python3', str(R/'tools/pack_floppy_320.py'), 'boot.logical.img', '--format', 'cpm86-320', '--boot',
     str(R/'commands/dskmaint/bootsect.bin'), '--loader', str(R/'commands/dskmaint/loader.bin'))
 run('cpmcp','-f','cpm86-320','boot.logical.img','cpm.sys','hdmaint.cmd','0:')
@@ -143,8 +143,8 @@ class Qemu:
 
 class Pce:
     def __init__(self):
-        cfg=(R/'cpm86-320.cfg').read_text().replace('driver = "sdl"','driver = "null"').replace('sdl:lowpass=5000','null')
-        cfg=re.sub(r'(?m)^path\s*=\s*"([^"\n]+)"',lambda m:'path = "'+str((R/m[1]).resolve())+'"',cfg)
+        cfg=(R/'media/cpm86-320.cfg').read_text().replace('driver = "sdl"','driver = "null"').replace('sdl:lowpass=5000','null')
+        cfg=re.sub(r'(?m)^path\s*=\s*"([^"\n]+)"',lambda m:'path = "'+str((R/'media'/m[1]).resolve())+'"',cfg)
         # The hard-disk loader uses 3000:0000h; the base floppy profile is only 128K.
         cfg=re.sub(r'(ram\s*\{.*?size\s*=\s*)\d+K',r'\g<1>640K',cfg,flags=re.S)
         cfg=re.sub(r'floppy_disk_drives\s*=\s*\d+','floppy_disk_drives = 2',cfg)

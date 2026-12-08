@@ -22,7 +22,7 @@ CCPM=(ROOT/'media/ccpm86.cfg').exists()
 F=Path(tempfile.mkdtemp(prefix='ccpm-disk-live-' if CCPM else 'cpm-disk-live-'))
 print('Diagnostics:',F,flush=True)
 def run(*args,**kw):return subprocess.run(args,cwd=F,capture_output=True,check=True,**kw)
-definitions=ROOT/('media/diskdefs' if CCPM else 'diskdefs')
+definitions=ROOT/'media/diskdefs'
 shutil.copyfile(definitions,F/'diskdefs')
 if CCPM:
     # Build a minimal boot disk from the local template, not from the crowded
@@ -65,7 +65,7 @@ else:
 # Explicit sector images avoid ambiguous 320K raw-image geometry guessing.
 for name in ('source','target'):
     run('psi','-n',str(cylinders*sectors),'-p','load',name+'.img','-o',name+'.psi')
-config=ROOT/('media/ccpm86.cfg' if CCPM else 'cpm86-320.cfg')
+config=ROOT/('media/ccpm86.cfg' if CCPM else 'media/cpm86-320.cfg')
 cfg=config.read_text().replace('driver = "sdl"','driver = "null"').replace('sdl:lowpass=5000','null')
 # Replace only configured floppy files; ROM paths stay local to this project.
 cfg=re.sub(r'file\s*=\s*"(?:ccpm86|cpm86-320-at)\.img"','file = "source.img"',cfg)

@@ -60,8 +60,8 @@ def media(folder, name, kib, files):
 class Guest:
     def __init__(self, folder, cpu):
         self.folder, self.sequence = folder, 0
-        cfg = (ROOT/'cpm86-exp-320.cfg').read_text()
-        cfg = re.sub(r'(?m)^path\s*=.*', f'path = "{ROOT / "rom"}"', cfg)
+        cfg = (ROOT/'media/cpm86-exp-320.cfg').read_text()
+        cfg = re.sub(r'(?m)^path\s*=.*', f'path = "{ROOT / "media/rom"}"', cfg)
         cfg = re.sub(r'disk\s*\{.*?\}', '', cfg, flags=re.S)
         cfg = cfg.replace('model = "8088"', f'model = "{cpu}"')
         cfg = cfg.replace('driver = "sdl"', 'driver = "null"').replace('sdl:lowpass=5000', 'null')
@@ -133,7 +133,7 @@ def disk_case(variant, case, kernel_path=None):
     folder = Path(tempfile.mkdtemp(prefix=variant+'-'+case+'-'))
     mode, kib = CASES[case]
     print(f'RUN {variant}/{case}: {folder}', flush=True)
-    (folder/'diskdefs').write_bytes((ROOT/'diskdefs').read_bytes())
+    (folder/'diskdefs').write_bytes((ROOT/'media/diskdefs').read_bytes())
     kernel = (kernel_path or ROOT/'kernel' / (variant+'.sys')).read_bytes()
     (folder/'kernel.sys').write_bytes(kernel)
     drive = 0 if case.endswith('-a') else 1
@@ -243,7 +243,7 @@ def disk_case(variant, case, kernel_path=None):
 def recovery(variant):
     """Repeated native termination; observe real BDOS state before next command."""
     folder = Path(tempfile.mkdtemp(prefix=variant+'-recovery-'))
-    (folder/'diskdefs').write_bytes((ROOT/'diskdefs').read_bytes())
+    (folder/'diskdefs').write_bytes((ROOT/'media/diskdefs').read_bytes())
     kernel = (ROOT/'kernel' / (variant+'.sys')).read_bytes()
     (folder/'kernel.sys').write_bytes(kernel)
     (folder/'done.asm').write_text("bits 16\ncpu 8086\norg 0\ntimes 100h db 0\npush cs\npop ds\nmov dx,msg\nmov cl,9\nint 224\nxor cx,cx\nxor dx,dx\nint 224\nmsg db 'SUBMIT RECOVERY DONE',13,10,'$'\n")

@@ -27,7 +27,7 @@ def check(variant, geometry):
     def run(*args):
         return subprocess.run(args, cwd=folder, check=True, capture_output=True)
 
-    (folder/'diskdefs').write_bytes((ROOT/'diskdefs').read_bytes())
+    (folder/'diskdefs').write_bytes((ROOT/'media/diskdefs').read_bytes())
     disk = folder/'work.img'
     disk.write_bytes(bytes([0xe5])*(kib*1024))
     run('mkfs.cpm', '-f', fmt, str(disk))
@@ -111,8 +111,8 @@ error db 'NATIVE WRITE FAILED',13,10,'$'
     (folder/'probe.cmd').write_bytes(header+payload.ljust(paras*16, b'\0'))
     run('cpmcp', '-T', 'raw', '-f', fmt, str(disk), 'probe.cmd', '0:PROBE.CMD')
     (folder/'boot.img').write_bytes(convert(disk.read_bytes(), False) if kib == 320 else disk.read_bytes())
-    cfg = (ROOT/'cpm86-exp-320.cfg').read_text()
-    cfg = re.sub(r'(?m)^path\s*=.*', f'path = "{ROOT / "rom"}"', cfg)
+    cfg = (ROOT/'media/cpm86-exp-320.cfg').read_text()
+    cfg = re.sub(r'(?m)^path\s*=.*', f'path = "{ROOT / "media/rom"}"', cfg)
     cfg = re.sub(r'disk\s*\{.*?\}', '', cfg, flags=re.S)
     cfg = cfg.replace('driver = "sdl"', 'driver = "null"').replace('sdl:lowpass=5000', 'null')
     cfg += '\ndisk { drive=0 type="auto" file="boot.img" }\n'

@@ -5,7 +5,7 @@ from live import (ROOT,MEDIA,local_system,prepare_system,prepare_data,convert,
                   directory_entries,boot,read_screen,prepare_empty,directory_slots)
 
 def main(sizes=None):
-    system=local_system();cwd=ROOT if system=='cpm86' else MEDIA
+    system=local_system();cwd=MEDIA
     fmt='cpm86-320' if system=='cpm86' else 'ccpm86-320'
     with tempfile.TemporaryDirectory(prefix='chkcpmfs-native-repair-') as tmp:
         folder=Path(tmp)
