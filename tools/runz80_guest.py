@@ -8,3 +8,5 @@ DATA = MEDIA / "cpm86-8080.img"
 BOOT_SLOT = "cpm86-exp-320-at.img"
 DATA_SLOT = "cpm86-320-dev.img"
 HELP_DRIVE = "A"
+HELP_PROMPT = 'HELP>'
+HELP_EXIT = 'Return'

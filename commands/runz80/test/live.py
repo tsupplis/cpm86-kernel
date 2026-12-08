@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 COMMAND = HERE.parent
 ROOT = COMMAND.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from runz80_guest import CONFIG, BOOT, DATA, BOOT_SLOT, DATA_SLOT, HELP_DRIVE
+from runz80_guest import CONFIG, BOOT, DATA, BOOT_SLOT, DATA_SLOT, HELP_DRIVE, HELP_PROMPT, HELP_EXIT
 
 
 def run(directory, *args, **kwargs):
@@ -104,8 +104,8 @@ def exercise(work, pce, prelim, assembler):
                 m.command("b:")
                 m.wait("B>", prompt=True)
             m.command("help runz80")
-            assert "RUNZ80 [d:]name[.ZPM|.COM] [arguments]" in m.wait("HELP>", prompt="HELP>")
-            m.send("key Return")
+            assert "RUNZ80 [d:]name[.ZPM|.COM] [arguments]" in m.wait(HELP_PROMPT, prompt=HELP_PROMPT)
+            m.send("key " + HELP_EXIT)
             m.wait(HELP_DRIVE + ">", prompt=HELP_DRIVE + ">")
             m.send("q")
             assert proc.wait(timeout=10) == 0
