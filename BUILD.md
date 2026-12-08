@@ -1,0 +1,20 @@
+# Building and testing
+
+The CP/M-86 cross development toolkit [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) is used for building kernels, tools and distribution.
+
+CP/M-86 emulator regressions use `--personality pc` (`cpm.sys`) or
+`--personality experimental` (`cpmexp.sys`):
+
+```sh
+make -C commands/hdmaint check
+python3 tools/test_cpm86_hdmaint_live.py --emulator pce --personality pc --layout dos-cpm
+python3 tools/test_cpm86_hdmaint_mbr.py --emulator qemu --personality pc --dos-source /path/to/ibm-dos33.img
+```
+
+Fixtures use 615/4/17 geometry and 640 KiB RAM (the hard-disk loader uses
+`3000:0000`). Repeat with the other emulator/personality. The MBR test exercises both policies,
+F4 renewal/switching, cancelled/confirmed deletion and DOS/CP/M hard-disk boots.
+The shared HDMAINT notes describe the corresponding CCP/M harness; this project's
+scripts use CP/M media and kernels. Fixtures stay in the system temporary directory;
+successful runs remove images and retain diagnostics. Manual `--prepare-only`
+fixtures are retained until removed after inspection.

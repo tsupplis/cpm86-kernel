@@ -11,7 +11,7 @@ Use `.zpm` to distinguish a Z80 program from a `.com` with the same base name.
 `RUNZ80 NAME` tries `NAME.ZPM` first and falls back to `NAME.COM` if absent.
 An explicit extension, as in `RUNZ80 NAME.COM`, selects only that file. [RUNZ80](commands/runz80/README.md)
 
-The CP/M-86 cross development toolkit [cpm86-crossdev](https://github.com/tsupplis/cpm86-crossdev) is used for building kernels, tools and distribution.
+[Build instructions and regression checks](BUILD.md)
 
 | Goal | Distribution |
 | --- | --- |
@@ -32,6 +32,14 @@ The CP/M-86 cross development toolkit [cpm86-crossdev](https://github.com/tsuppl
 <img src="./images/mbasic80.png" alt="Microsoft BASIC-80 (CP/M 2.2 program)" width="48%">
 <br><sub>Microsoft LINK-80 &nbsp;·&nbsp; Microsoft BASIC-80 (CP/M 2.2 programs)</sub>
 </p>
+
+## Memory requirements
+
+| Edition | Conventional RAM | Application memory | Per-process limit |
+| --- | --- | --- | --- |
+| CP/M-86 / CP/M-816 (PC) | 128 KiB in the supplied floppy configuration | BIOS reports free memory above the resident system, bounded by conventional RAM and the optional memory disk | Depends on the free region and program load requirements |
+
+The EXP 8080 bridge reserves one contiguous 64 KiB bank. RUNZ80 provides a 62 KiB guest TPA.
 
 ## Kernels
 
@@ -226,23 +234,6 @@ See [HDMAINT](commands/hdmaint/README.md#larger-volumes-and-cdos-compatible-allo
 HDMAINT's **F8** selects `replace` (default) or `preserve` for the MBR bootstrap.
 It applies to creation, deletion and **F4** boot-partition changes. To renew
 only the MBR, select `replace`, then **F4 → F10** without cycling the active partition.
-
-CP/M-86 emulator regressions use `--personality pc` (`cpm.sys`) or
-`--personality experimental` (`cpmexp.sys`):
-
-```sh
-make -C commands/hdmaint check
-python3 tools/test_cpm86_hdmaint_live.py --emulator pce --personality pc --layout dos-cpm
-python3 tools/test_cpm86_hdmaint_mbr.py --emulator qemu --personality pc --dos-source /path/to/ibm-dos33.img
-```
-
-Fixtures use 615/4/17 geometry and 640 KiB RAM (the hard-disk loader uses
-`3000:0000`). Repeat with the other emulator/personality. The MBR test exercises both policies,
-F4 renewal/switching, cancelled/confirmed deletion and DOS/CP/M hard-disk boots.
-The shared HDMAINT notes describe the corresponding CCP/M harness; this project's
-scripts use CP/M media and kernels. Fixtures stay in the system temporary directory;
-successful runs remove images and retain diagnostics. Manual `--prepare-only`
-fixtures are retained until removed after inspection.
 
 ### Native floppy support
 
