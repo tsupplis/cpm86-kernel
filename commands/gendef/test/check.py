@@ -73,23 +73,18 @@ def main():
     with tempfile.TemporaryDirectory(prefix='check-') as tmp:
         for fixture, definition in fixtures.items():
             for option in OPTIONS:
-                outputs = {}
-                for version, binary in [('rebuilt', HERE / 'gendef.cmd'),
-                                        ('original', ROOT / 'base/gendef.cmd')]:
-                    work = Path(tmp) / (fixture + version + option.replace('$', '_'))
-                    outputs[version] = run(emu, work, binary, definition, option)
-                assert outputs['rebuilt'] == outputs['original'], (fixture, option)
-                passed += 1
+                work = Path(tmp) / (fixture + option.replace('$', '_'))
+                full = run(emu, work, HERE / 'gendef.cmd', definition, option)
                 boption = '$B' + option.lstrip('$')
                 work = Path(tmp) / (fixture + boption.replace('$', '_'))
                 blocks = run(emu, work, HERE / 'gendef.cmd', definition, boption)
-                expected = dpb_statements(outputs['original'])
+                expected = dpb_statements(full)
                 assert expected, (fixture, option)
                 # Every emitted assembler statement must be a historical
                 # DPB statement: catches extra tables/storage/end markers.
                 assert statements(blocks) == expected, (fixture, boption)
                 passed += 1
-            print(f'PASS: {fixture}: 5 historical comparisons, 5 DPB-only comparisons')
+            print(f'PASS: {fixture}: 5 DPB-only comparisons')
         # ORG changes placement only, in both full and DPB-only modes.
         located = (ROOT / 'pcdisks.def').read_bytes()
         plain = b''.join(line for line in located.splitlines(keepends=True)

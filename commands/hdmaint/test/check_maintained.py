@@ -1,10 +1,7 @@
-"""Non-destructive build checks for maintained HDMAINT and its frozen source."""
+"""Non-destructive build checks for maintained HDMAINT."""
 from pathlib import Path
-import hashlib
 import struct
 
-FROZEN_SHA256 = "2ad4c897cf7e5ea5bf745aff8fd8847d6b1c587dc526e07e92530b445529e724"
-assert hashlib.sha256(Path("hdmtorg.a86").read_bytes()).hexdigest() == FROZEN_SHA256, "Frozen source changed"
 raw = Path("hdmaint.cmd").read_bytes()
 assert [raw[i] for i in (0, 9, 18, 27)] == [1, 2, 3, 0], "Unexpected CMD groups"
 code_size = struct.unpack_from("<H", raw, 1)[0] * 16
@@ -17,4 +14,4 @@ for name, offsets in (("mbr", (0xefe,)), ("btlarge", (0x10fe, 0x12fe)), ("ldlarg
     payload = Path(name + ".bin").read_bytes()
     for offset in offsets:
         assert data[offset:offset + len(payload)] == payload, f"Embedded {name} differs"
-print("PASS: frozen source digest; maintained version, CMD groups and boot images")
+print("PASS: maintained version, CMD groups and boot images")

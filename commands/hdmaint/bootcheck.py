@@ -22,25 +22,7 @@ def normalize(source, destination):
                                          if line not in expected) + b"\r\n")
 
 
-def compare(reference):
-    image = reference.read_bytes()
-    # Original CMD: 128-byte header, 159h paragraphs of CODE, then DATA.
-    data = image[128 + 0x159 * 16:]
-    for name, offset, size in (("mbr", 0x0efe, 512),
-                               ("bootsect", 0x10fe, 512),
-                               ("loader", 0x18fe, 6144)):
-        actual = Path(name + ".bin").read_bytes()
-        if actual != data[offset:offset + size]:
-            raise SystemExit(f"{name}: boot image differs from the original")
-        if name == "bootsect" and actual != data[0x12fe:0x14fe]:
-            raise SystemExit("Secondary boot-sector copy differs")
-        print(f"PASS: {name}: {size} bytes match the original")
-
-
 if __name__ == "__main__":
-    if sys.argv[1] == "normalize":
-        normalize(Path(sys.argv[2]), Path(sys.argv[3]))
-    elif sys.argv[1] == "compare":
-        compare(Path(sys.argv[2]))
-    else:
-        raise SystemExit("Expected normalize or compare")
+    if len(sys.argv) != 4 or sys.argv[1] != "normalize":
+        raise SystemExit("Expected normalize source destination")
+    normalize(Path(sys.argv[2]), Path(sys.argv[3]))

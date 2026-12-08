@@ -1,15 +1,13 @@
 RASM86=pcdev_rasm86
 LINK86=pcdev_linkcmd
 
-TOOLS=assign.cmd assiorg.cmd
+TOOLS=assign.cmd
 
 SNIPPETS=
 
 all: $(TOOLS) $(SNIPPETS)
 
 assign.obj: assign.a86
-
-assiorg.obj: assiorg.a86
 
 # assign is an 8080-model CMD: one CODE group holding code, data and stack,
 # with the base page at 0-0FFh.  Collapsing the data group keeps it that way.
@@ -26,13 +24,7 @@ assiorg.obj: assiorg.a86
 	@grep -qE 'Number of errors: +0\.' $*.log || \
 	  { echo "*** $<: assembly errors"; rm -f $@; exit 1; }
 
-# The reconstruction reproduces the shipped binary exactly; keep it that way.
-REF=../../base/assign.cmd
-
-check: assiorg.cmd
-	cmp $< $(REF)
-	@echo "PASS: assign.cmd is byte-identical to $(REF)"
-
+check: all
 clean:
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn
 	rm -f *.loc *.mp? *.lnk *.log

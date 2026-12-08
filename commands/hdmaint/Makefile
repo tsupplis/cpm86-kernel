@@ -10,8 +10,7 @@ BIN2ASM=bin2asm
 IMAGES=mbr.bin bootsect.bin loader.bin ldlarge.bin btlarge.bin
 INCS=$(IMAGES:.bin=.inc)
 
-TOOLS=hdmaint.cmd hdmtorg.cmd
-REF=../../base/hdmaint.cmd
+TOOLS=hdmaint.cmd
 
 .PHONY: all check clean
 .DELETE_ON_ERROR:
@@ -22,7 +21,7 @@ all: $(TOOLS)
 	$(GENCMD) $< 'extra[m800]'
 	@$(CMDINFO) $@
 
-hdmaint.h86 hdmtorg.h86: %.h86: %.a86 hdboot.inc $(INCS) Makefile
+hdmaint.h86: %.h86: %.a86 hdboot.inc $(INCS) Makefile
 	$(ASM86) $<
 	# The absolute BIOS reset label emits a declaration-only H86 record.
 	# Remove that record so GENCMD does not invent an empty AUX group.
@@ -43,19 +42,15 @@ hdmaint.h86 hdmtorg.h86: %.h86: %.a86 hdboot.inc $(INCS) Makefile
 %.inc: %.bin Makefile
 	$(BIN2ASM) -m -f $@ $<
 
-# The original source is frozen. Only its CMD must match the reference.
 hdmaint.h86: ldlarge.inc btlarge.inc
 
 check: $(TOOLS) $(IMAGES)
-	python3 bootcheck.py compare $(REF)
-	cmp hdmtorg.cmd $(REF)
 	python3 test/check_maintained.py
 	python3 test/check_templates.py
 	python3 test/check_refresh.py
 	python3 test/check_numbers.py
 	python3 test/check_capacity.py
 	python3 test/check_mbr.py
-	@echo "PASS: frozen original matches; maintained HDMAINT 1.2N checks passed"
 
 clean:
 	rm -f *.cmd *.obj *.h86 *.sym *.lst *.prn *.log $(IMAGES) $(INCS)

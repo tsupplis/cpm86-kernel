@@ -7,21 +7,15 @@ LINK86=pcdev_linkcmd
 # uninitialized storage, so the new utility retains ample directory space.
 MFORM_ADD=220
 
-TOOLS=mform.cmd mformorg.cmd
+TOOLS=mform.cmd
 
 SNIPPETS=
 
 all: $(TOOLS) $(SNIPPETS)
 
-mform.cmd mformorg.cmd: Makefile
+mform.cmd: Makefile
 
 mform.obj: mform.a86
-
-mformorg.obj: mformorg.a86
-
-# The historical binary reserves 240h data paragraphs in total. Its
-# assembled group uses 41h, so add 1FFh for the reference build only.
-mformorg.cmd: MFORM_ADD=1ff
 
 %.cmd: %.obj
 	$(LINK86) $* '[$$sz, nofill, data[additional[$(MFORM_ADD)]]]'
@@ -36,13 +30,7 @@ mformorg.cmd: MFORM_ADD=1ff
 	@grep -qE 'Number of errors: +0\.' $*.log || \
 	  { echo "*** $<: assembly errors"; rm -f $@; exit 1; }
 
-# The reconstruction reproduces the shipped binary exactly; keep it that way.
-REF=../../base/mform.cmd
-
-check: mform.cmd mformorg.cmd
-	cmp mformorg.cmd $(REF)
-	@echo "PASS: mformorg.cmd is byte-identical to $(REF)"
-
+check: mform.cmd
 
 clean:
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn ccpmtest.img

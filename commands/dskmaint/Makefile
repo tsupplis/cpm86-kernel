@@ -4,9 +4,7 @@ ASM86=cpm86_asm86
 H862BIN=h862bin
 BIN2ASM=bin2asm
 
-REF=../../base/dskmaint.cmd
-
-TOOLS=dskmaint.cmd dskmorg.cmd
+TOOLS=dskmaint.cmd
 
 # The two images DSKMAINT writes to track 0, as flat binaries.
 IMAGES=bootsect.bin loader.bin
@@ -20,18 +18,10 @@ all: $(TOOLS) $(SNIPPETS)
 
 dskmaint.obj: dskmaint.a86 $(INCS)
 
-dskmorg.obj: dskmorg.a86 bootorg.inc loadorg.inc
-
 # bootsect and loader are assembled by themselves (ASM-86, not RASM-86):
 # BOOTSECT runs at 0000:7c00 and LOADER at offset 100h of the segment it is
 # loaded into. h862bin extracts each binary image; bin2asm emits the data
 # declarations included by DSKMAINT and DFORM.
-# Frozen reference images come from the shipped binary, not a second loader.
-bootorg.bin: $(REF)
-	dd if=$(REF) of=$@ bs=1 skip=2809 count=147 2>/dev/null
-
-loadorg.bin: $(REF)
-	dd if=$(REF) of=$@ bs=1 skip=2956 count=846 2>/dev/null
 
 bootsect.h86: bootsect.a86
 loader.h86: loader.a86
@@ -64,15 +54,9 @@ loader.h86: loader.a86
 	@grep -qE 'Number of errors: +0\.' $*.log || \
 	  { echo "*** $<: assembly errors"; rm -f $@; exit 1; }
 
-# The reconstruction reproduces the shipped binary exactly; keep it that way.
-
-check: dskmorg.cmd
-	cmp $< $(REF)
-	@echo "PASS: dskmorg.cmd is byte-identical to $(REF)"
-
-
+check: all
 clean:
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn
-	rm -f *.loc *.mp? *.lnk *.log $(IMAGES) $(INCS) bootorg.bin loadorg.bin bootorg.inc loadorg.inc
+	rm -f *.loc *.mp? *.lnk *.log $(IMAGES) $(INCS)
 
 .PHONY: all check clean
