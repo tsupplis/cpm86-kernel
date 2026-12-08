@@ -11,14 +11,14 @@ sys.path.insert(0, str(ROOT / 'tools'))
 from test_recovery import media
 
 for kernel in ('cpmorg.sys', 'cpm.sys', 'cpmexp.sys'):
-    image = (ROOT / kernel).read_bytes()
+    image = (ROOT / "kernel" / kernel).read_bytes()
     segment = int.from_bytes(image[3:5], 'little')
     pointer = int.from_bytes(image[128 + 0x2552:128 + 0x2554], 'little')
     assert pointer == 0x3a2b and image[128 + pointer:130 + pointer] == b'CC', kernel
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         shutil.copy(ROOT / 'diskdefs', work)
-        media(work, 'boot', 320, [(ROOT / kernel, 'cpm.sys'),
+        media(work, 'boot', 320, [(ROOT / "kernel" / kernel, 'cpm.sys'),
                                   (ROOT / 'commands/config/config.cmd', 'config.cmd')])
         cfg = (ROOT / 'cpm86-exp-320.cfg').read_text()
         cfg = re.sub(r'disk\s*\{[^}]*\}', '', cfg)

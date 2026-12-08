@@ -49,7 +49,7 @@ On NEC V20/V30 PCs, the `cpmexp` configuration becomes **CP/M-816**: native CP/M
 
 The PC kernel was recovered by disassembly. Maintained and experimental builds have separate baselines; they intentionally differ from the frozen reference.
 
-| Output | CCP / BDOS / BIOS sources | Purpose |
+| Output (`kernel/`) | CCP / BDOS / BIOS sources (`kernel/`) | Purpose |
 | --- | --- | --- |
 | `cpm.sys` | `ccp.a86`, `bdos.a86`, `pcbios.a86` | Maintained PC kernel |
 | `cpmorg.sys` | `ccporg.a86`, `bdosorg.a86`, `pcbioorg.a86` | Frozen patched reference; do not edit |

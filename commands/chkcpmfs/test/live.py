@@ -110,7 +110,7 @@ def prepare_system(folder, system, disk_format, cwd):
     base=prepare_empty(folder, system, cwd)
     convert(base,logical,'untwist',cwd)
     if system=='cpm86':
-        sources=[ROOT/'cpm.sys',COMMAND/'chkcpmfs.cmd',ROOT/'commands/stat/stat.cmd']
+        sources=[ROOT/'kernel' / 'cpm.sys',COMMAND/'chkcpmfs.cmd',ROOT/'commands/stat/stat.cmd']
     else:
         sources=[ROOT/'kernel/sysgen/ccpm.sys',COMMAND/'chkcpmfs.cmd',
                  ROOT/'commands/set/set.cmd',ROOT/'commands/show/show.cmd']

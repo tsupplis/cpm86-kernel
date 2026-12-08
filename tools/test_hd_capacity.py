@@ -27,8 +27,8 @@ if (ROOT/'kernel/con').exists():
         print(f'PASS: {variant}: {m.count} label limits; 1024-byte allocation reservation per drive')
 else:
     for variant,bdos,bios in [('cpm','bdos','pcbios'),('cpmexp','bdosexp','pcbioexp')]:
-        raw=(ROOT/(variant+'.sys')).read_bytes()[128:]
-        names=symbols(ROOT/(bdos+'.sym'));names.update(symbols(ROOT/(bios+'.sym')))
+        raw=(ROOT/'kernel' / (variant+'.sys')).read_bytes()[128:]
+        names=symbols(ROOT/'kernel' / (bdos+'.sym'));names.update(symbols(ROOT/'kernel' / (bios+'.sym')))
         image=raw+bytes(max(0,0x5000-len(raw)))
         m=Machine(image,image,names);S=m.s
         for block,shift,record in [(1,5,0),(2047,5,31),(2048,5,0),(4095,5,31),(2560,6,63),(3840,6,12),(4031,6,63)]:

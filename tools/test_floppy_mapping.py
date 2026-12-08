@@ -11,11 +11,11 @@ from test_kernel_baseline import image_map
 
 def main():
     for variant in ['pcbios', 'pcbioexp']:
-        emitted = image_map(ROOT / (variant + '.h86'))
+        emitted = image_map(ROOT / 'kernel' / (variant + '.h86'))
         image = bytearray(0x7100)
         for (_, address), byte in emitted.items():
             image[address] = byte
-        machine = Machine(image, image, symbols(ROOT / (variant + '.sym')))
+        machine = Machine(image, image, symbols(ROOT / 'kernel' / (variant + '.sym')))
         at = machine.s
         records = 0
         for index, cylinders, tracks, sectors in [(0, 40, 40, 8), (1, 40, 80, 8),
@@ -122,9 +122,9 @@ failed:
         if variant == 'pcbioexp':
             # Execute BDOS 13 through its real BIOS reset gateway. Stop at
             # relogin to observe cache state before any disk can be accessed.
-            bdos = symbols(ROOT / 'bdosexp.sym')
+            bdos = symbols(ROOT / 'kernel' / 'bdosexp.sym')
             combined = bytearray(image)
-            for (_, address), byte in image_map(ROOT / 'bdosexp.h86').items():
+            for (_, address), byte in image_map(ROOT / 'kernel' / 'bdosexp.h86').items():
                 combined[address] = byte
             reset = Machine(combined, combined, {**machine.names, **bdos})
             for cached, hard, dirty in [(0, 0, 255), (1, 0, 255),

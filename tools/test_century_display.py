@@ -10,8 +10,8 @@ from check_capacity import Machine, symbols
 
 def check():
     for kernel, bios in (('cpm', 'pcbios'), ('cpmexp', 'pcbioexp')):
-        raw = (ROOT / (kernel + '.sys')).read_bytes()[128:]
-        machine = Machine(raw, raw, symbols(ROOT / (bios + '.sym')))
+        raw = (ROOT / 'kernel' / (kernel + '.sys')).read_bytes()[128:]
+        machine = Machine(raw, raw, symbols(ROOT / 'kernel' / (bios + '.sym')))
         s = machine.s
         assert s('DSPCENT') == s('BIOS_DATA_RSV')
         assert s('DSPEND') <= s('BIOS_DATA_RSV') + 75

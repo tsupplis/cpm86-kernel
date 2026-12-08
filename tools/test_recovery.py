@@ -134,7 +134,7 @@ def disk_case(variant, case, kernel_path=None):
     mode, kib = CASES[case]
     print(f'RUN {variant}/{case}: {folder}', flush=True)
     (folder/'diskdefs').write_bytes((ROOT/'diskdefs').read_bytes())
-    kernel = (kernel_path or ROOT/(variant+'.sys')).read_bytes()
+    kernel = (kernel_path or ROOT/'kernel' / (variant+'.sys')).read_bytes()
     (folder/'kernel.sys').write_bytes(kernel)
     drive = 0 if case.endswith('-a') else 1
     cmdfile(folder, ROOT/'tools/recprobe.asm', 'probe', f'-DMODE={mode}', f'-DTARGET={drive+1}')
@@ -158,7 +158,7 @@ def disk_case(variant, case, kernel_path=None):
         g.wait('A>', prompt=True)
         g.command('probe')
         g.wait('SWAP READY')
-        names = symbols(ROOT/('pcbioexp.sym' if variant == 'cpmexp' else 'pcbios.sym'))
+        names = symbols(ROOT/'kernel' / ('pcbioexp.sym' if variant == 'cpmexp' else 'pcbios.sym'))
         vector = g.capture('0:380', 4)
         segment = int.from_bytes(vector[2:4], 'little')
         result['kernel_segment'] = segment
@@ -244,7 +244,7 @@ def recovery(variant):
     """Repeated native termination; observe real BDOS state before next command."""
     folder = Path(tempfile.mkdtemp(prefix=variant+'-recovery-'))
     (folder/'diskdefs').write_bytes((ROOT/'diskdefs').read_bytes())
-    kernel = (ROOT/(variant+'.sys')).read_bytes()
+    kernel = (ROOT/'kernel' / (variant+'.sys')).read_bytes()
     (folder/'kernel.sys').write_bytes(kernel)
     (folder/'done.asm').write_text("bits 16\ncpu 8086\norg 0\ntimes 100h db 0\npush cs\npop ds\nmov dx,msg\nmov cl,9\nint 224\nxor cx,cx\nxor dx,dx\nint 224\nmsg db 'SUBMIT RECOVERY DONE',13,10,'$'\n")
     cmdfile(folder, folder/'done.asm', 'done')
@@ -288,9 +288,9 @@ def recovery(variant):
             files.append((folder/(name+'.com'), name.upper()+'.COM'))
     media(folder, 'boot', 320, files)
     media(folder, 'old', 320, [])
-    names = symbols(ROOT/('bdosexp.sym' if variant == 'cpmexp' else 'bdos.sym'))
-    ccp = symbols(ROOT/('ccpexp.sym' if variant == 'cpmexp' else 'ccp.sym'))
-    bios = symbols(ROOT/('pcbioexp.sym' if variant == 'cpmexp' else 'pcbios.sym'))
+    names = symbols(ROOT/'kernel' / ('bdosexp.sym' if variant == 'cpmexp' else 'bdos.sym'))
+    ccp = symbols(ROOT/'kernel' / ('ccpexp.sym' if variant == 'cpmexp' else 'ccp.sym'))
+    bios = symbols(ROOT/'kernel' / ('pcbioexp.sym' if variant == 'cpmexp' else 'pcbios.sym'))
     results = []
     g = Guest(folder, 'v20' if variant == 'cpmexp' else '8088')
     def snapshot():

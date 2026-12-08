@@ -36,7 +36,7 @@ boot=data[0x10fe:0x30fe];off=start*spc*512
 image[off:off+len(boot)]=boot;image[off+3*512:off+4*512]=label
 # Away from cylinder zero, boot copies occupy sectors one/two; label is four.
 base=(start+1)*spc*512;image[base:base+65536]=b'\xe5'*65536
-kernel=ROOT/('kernel/sysgen/ccpm-native.sys' if A.system=='native' else 'kernel/sysgen/ccpm.sys') if ccpm or cdos else ROOT/'cpm.sys'
+kernel=ROOT/('kernel/sysgen/ccpm-native.sys' if A.system=='native' else 'kernel/sysgen/ccpm.sys') if ccpm or cdos else ROOT/'kernel' / 'cpm.sys'
 kbytes=kernel.read_bytes();kn=math.ceil(len(kbytes)/bs);first_kernel=blocks-kn-64
 entries=[]
 def add_file(name,first,count,content=None):

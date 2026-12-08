@@ -35,7 +35,7 @@ elif args.capacity == 320:
         str(ROOT/'commands/dskmaint/bootsect.bin'), '--loader',
         str(ROOT/'commands/dskmaint/loader.bin'))
     fmt='cpm86-320'
-    run('cpmcp','-f',fmt,'logical.img',str(ROOT/'cpm.sys'),'0:CPM.SYS')
+    run('cpmcp','-f',fmt,'logical.img',str(ROOT/'kernel' / 'cpm.sys'),'0:CPM.SYS')
 else:
     fmt='cpm86-'+str(args.capacity)
     (F/'logical.img').write_bytes(bytes([0xe5])*args.capacity*1024)
@@ -47,7 +47,7 @@ else:
     data[510:512]=bytes((1,args.capacity//10))
     data[0x900:0x900+len(loader)]=loader
     (F/'logical.img').write_bytes(data)
-    run('cpmcp','-T','raw','-f',fmt,'logical.img',str(ROOT/'cpm.sys'),'0:CPM.SYS')
+    run('cpmcp','-T','raw','-f',fmt,'logical.img',str(ROOT/'kernel' / 'cpm.sys'),'0:CPM.SYS')
 for tool in ['dcopy','dcomp']:
     run('cpmcp','-T','raw','-f',fmt,'logical.img',str(ROOT/f'commands/disk/{tool}.cmd'),'0:')
 if args.format or args.dskmaint or args.capacity != 320:

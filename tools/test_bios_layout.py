@@ -15,9 +15,9 @@ HOOKS = {
     "RAM disk (Y)": (0x3DF9, 25),
     "FIDD request (Z)": (0x3E59, 7),
 }
-reference = (ROOT / "cpmorg.sys").read_bytes()[128:]
+reference = (ROOT / 'kernel' / "cpmorg.sys").read_bytes()[128:]
 for name in ("cpm.sys", "cpmexp.sys"):
-    image = (ROOT / name).read_bytes()[128:]
+    image = (ROOT / "kernel" / name).read_bytes()[128:]
     for label, (start, length) in HOOKS.items():
         assert image[start:start + length] == reference[start:start + length], (
             name, label, hex(start), "preserved BIOS instruction changed")
@@ -25,7 +25,7 @@ for name in ("cpm.sys", "cpmexp.sys"):
     import sys
     sys.path.insert(0, str(ROOT / 'commands/hdmaint/test'))
     from check_capacity import symbols
-    names = symbols(ROOT / ('pcbios.sym' if name == 'cpm.sys' else 'pcbioexp.sym'))
+    names = symbols(ROOT / 'kernel' / ('pcbios.sym' if name == 'cpm.sys' else 'pcbioexp.sym'))
     for site, opcode, target in [(0x2d18, 0xe9, 'FDRESET'),
                                  (0x2d4f, 0xe8, 'FDREGS')]:
         assert image[site] == opcode, (name, hex(site), 'native hook opcode')
@@ -40,7 +40,7 @@ from test_kernel_baseline import image_map
 for modules in (("ccp", "bdos", "pcbios"), ("ccpexp", "bdosexp", "pcbioexp")):
     occupied = {}
     for module in modules:
-        for (kind, address), byte in image_map(ROOT / (module + ".h86")).items():
+        for (kind, address), byte in image_map(ROOT / 'kernel' / (module + ".h86")).items():
             assert address not in occupied, (hex(address), occupied.get(address), module,
                                              "kernel modules overlap")
             occupied[address] = module

@@ -4,7 +4,7 @@
 Usage:
   maint_memory_map.py                      report every backticked symbol and hex address in mapping.md
   maint_memory_map.py SYMBOL [SYMBOL ...]  look up specific symbols
-  Options: --doc PATH (default ./mapping.md), --root DIR (default: directory of --doc)
+  Options: --doc PATH (default ./mapping.md), --root DIR (default: kernel/ beside --doc)
 """
 import argparse
 import re
@@ -76,7 +76,7 @@ def main():
     args = parser.parse_args()
 
     doc = Path(args.doc).resolve()
-    root = Path(args.root).resolve() if args.root else doc.parent
+    root = Path(args.root).resolve() if args.root else doc.parent / "kernel"
     entries = load_syms(root)
 
     if args.symbols:

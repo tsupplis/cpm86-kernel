@@ -9,7 +9,7 @@ from check_capacity import Machine, symbols
 
 
 def check():
-    build = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT
+    build = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'kernel'
     raw = (build/'cpmexp.sys').read_bytes()[128:]
     names = symbols(build/'pcbioexp.sym')
     names.update(symbols(build/'ccpexp.sym'))

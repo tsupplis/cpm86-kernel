@@ -37,15 +37,16 @@ class KernelGuardTests(unittest.TestCase):
         m = json.loads(manifest.read_text())
         files = set(m['images']) | set(m['frozen_sources']) | set(m['module_hashes'])
         files.update(name for pair in m['module_pairs'] for name in pair)
+        (self.root / 'kernel').mkdir()
         for name in files:
-            shutil.copyfile(ROOT / name, self.root / name)
+            shutil.copyfile(ROOT / 'kernel' / name, self.root / 'kernel' / name)
 
     def verify(self):
         with contextlib.redirect_stdout(io.StringIO()):
             test_kernel_baseline.check(self.root)
 
     def mutate(self, name):
-        path = self.root / name
+        path = self.root / 'kernel' / name
         data = bytearray(path.read_bytes())
         data[128] ^= 1
         path.write_bytes(data)
@@ -64,25 +65,25 @@ class KernelGuardTests(unittest.TestCase):
             self.verify()
 
     def test_frozen_reference_edit_fails(self):
-        path = self.root / 'ccporg.a86'
+        path = self.root / 'kernel' / 'ccporg.a86'
         path.write_bytes(path.read_bytes() + b'\r\n; changed reference\r\n')
         with self.assertRaisesRegex(ValueError, 'frozen reference source'):
             self.verify()
 
     def test_reference_line_endings_are_portable(self):
         for name in ['ccporg.a86', 'bdosorg.a86', 'pcbioorg.a86']:
-            path = self.root / name
+            path = self.root / 'kernel' / name
             path.write_bytes(path.read_bytes().replace(b'\r\n', b'\n'))
         self.verify()
 
     def test_standard_module_drift_fails(self):
-        path = self.root / 'ccp.h86'
+        path = self.root / 'kernel' / 'ccp.h86'
         path.write_bytes(changed_hex(path.read_bytes()))
         with self.assertRaisesRegex(ValueError, 'ccp.h86: differs'):
             self.verify()
 
     def test_expanded_module_drift_fails(self):
-        path = self.root / 'bdosexp.h86'
+        path = self.root / 'kernel' / 'bdosexp.h86'
         path.write_bytes(changed_hex(path.read_bytes()))
         with self.assertRaisesRegex(ValueError, 'EXP baseline'):
             self.verify()

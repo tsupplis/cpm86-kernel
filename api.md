@@ -55,13 +55,13 @@ For the six pointer slots, “the slot stays here” does **not** mean the point
 data must stay at its current address. Moving that data is safe only if every
 consumer follows the pointer rather than also using a hardcoded data address.
 
-Evidence: [BDOS shared definitions](bdos.a86), [PC BIOS aliases and vectors](pcbios.a86),
-[CCP patch](ccp.a86), [PRINT](commands/print/print.a86),
+Evidence: [BDOS shared definitions](kernel/bdos.a86), [PC BIOS aliases and vectors](kernel/pcbios.a86),
+[CCP patch](kernel/ccp.a86), [PRINT](commands/print/print.a86),
 [TOD](commands/tod/tod.a86), [SETUP](commands/setup/setup.a86),
 [FUNCTION](commands/function/function.a86), [CONFIG](commands/config/config.a86),
 [ASSIGN](commands/assign/assign.a86), [HDMAINT](commands/hdmaint/hdmaint.a86),
-[DDT86](commands/ddt86/ddt86.a86), [MBC](mbcv20.a86),
-[mixed-mode MBC](mbc816.a86), and [AD8088](ad88bios.a86).
+[DDT86](commands/ddt86/ddt86.a86), [MBC](kernel/mbcv20.a86),
+[mixed-mode MBC](kernel/mbc816.a86), and [AD8088](kernel/ad88bios.a86).
 The corresponding EXP sources retain these shared contracts. The
 [CP/M-816 configuration](patching/pc816.txt) adds 8080 CP/M-80 2.2 execution
 on V20/V30 through the BIOS; it adds no BDOS function or Z80 support.

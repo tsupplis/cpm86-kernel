@@ -30,8 +30,8 @@ def check():
             reply[field] = value
             cases.append((*reply, False, None, "20"))
     for kernel, bios in (("cpm", "pcbios"), ("cpmexp", "pcbioexp")):
-        raw = (ROOT / (kernel + ".sys")).read_bytes()[128:]
-        names = symbols(ROOT / (bios + ".sym"))
+        raw = (ROOT / 'kernel' / (kernel + ".sys")).read_bytes()[128:]
+        names = symbols(ROOT / 'kernel' / (bios + ".sym"))
         m = Machine(raw, raw, names)
         S = m.s
         assert S("INIT_RTC") == 0x4400

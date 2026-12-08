@@ -86,7 +86,7 @@ def main():
                 passed += 1
             print(f'PASS: {fixture}: 5 DPB-only comparisons')
         # ORG changes placement only, in both full and DPB-only modes.
-        located = (ROOT / 'pcdisks.def').read_bytes()
+        located = (ROOT / 'kernel' / 'pcdisks.def').read_bytes()
         plain = b''.join(line for line in located.splitlines(keepends=True)
                          if not line.lstrip().lower().startswith(b'org '))
         for option in OPTIONS + ['$B', '$BC', '$BO', '$BZ', '$BCOZ']:

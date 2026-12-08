@@ -13,9 +13,9 @@ from check_capacity import Machine, symbols
 
 
 def check():
-    raw = (ROOT / 'cpmexp.sys').read_bytes()[128:]
-    names = symbols(ROOT / 'bdosexp.sym')
-    names.update(symbols(ROOT / 'pcbioexp.sym'))
+    raw = (ROOT / 'kernel' / 'cpmexp.sys').read_bytes()[128:]
+    names = symbols(ROOT / 'kernel' / 'bdosexp.sym')
+    names.update(symbols(ROOT / 'kernel' / 'pcbioexp.sym'))
     # Reserved recall bytes are not necessarily emitted in the CMD file.
     # Keep test trampolines beyond all resident storage.
     raw = raw.ljust(names["ENDEDIT"], b"\0")

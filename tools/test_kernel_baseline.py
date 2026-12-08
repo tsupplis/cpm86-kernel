@@ -46,6 +46,7 @@ def image_map(path):
 
 def check(root):
     manifest = json.loads((root / 'tools/kernel-baseline.json').read_text())
+    root = root / 'kernel'
     for name, expected in manifest['frozen_sources'].items():
         if digest(root / name, source=True) != expected:
             raise ValueError(f'{name}: frozen reference source changed')

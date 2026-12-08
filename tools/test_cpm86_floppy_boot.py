@@ -44,7 +44,7 @@ def check(variant, geometry):
     if filler:
         (folder/'filler.dat').write_bytes(bytes([0x5a])*filler)
         run('cpmcp', '-T', 'raw', '-f', fmt, str(disk), 'filler.dat', '0:FILLER.DAT')
-    run('cpmcp', '-T', 'raw', '-f', fmt, str(disk), str(ROOT/(variant+'.sys')), '0:CPM.SYS')
+    run('cpmcp', '-T', 'raw', '-f', fmt, str(disk), str(ROOT/'kernel' / (variant+'.sys')), '0:CPM.SYS')
     # A native command writes enough records to cross several cache windows.
     (folder/'probe.asm').write_text('''bits 16
 cpu 8086
@@ -164,7 +164,7 @@ error db 'NATIVE WRITE FAILED',13,10,'$'
     run('cpmcp', '-T', 'raw', '-f', fmt, str(disk), '0:OUTPUT.DAT', 'output.dat')
     assert (folder/'output.dat').read_bytes() == b''.join(bytes([i])*128 for i in range(64))
     run('cpmcp', '-T', 'raw', '-f', fmt, str(disk), '0:CPM.SYS', 'system.sys')
-    assert (folder/'system.sys').read_bytes() == (ROOT/(variant+'.sys')).read_bytes()
+    assert (folder/'system.sys').read_bytes() == (ROOT/'kernel' / (variant+'.sys')).read_bytes()
     print(f'PASS: {variant}/{kib}K: boot, 64 persisted records, system intact', flush=True)
 
 

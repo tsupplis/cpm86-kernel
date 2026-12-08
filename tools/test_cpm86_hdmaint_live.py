@@ -43,7 +43,7 @@ def digest_range(path, start, end):
 
 # Preserve exact inputs in the fixture, independent of repository rebuilds.
 shutil.copyfile(CMD,F/'hdmaint.cmd')
-kernel = R/('cpmexp.sys' if A.personality=='experimental' else 'cpm.sys')
+kernel = R/'kernel' / ('cpmexp.sys' if A.personality=='experimental' else 'cpm.sys')
 shutil.copyfile(kernel,F/'cpm.sys')
 shutil.copyfile(R/'diskdefs', F/'diskdefs')
 run('python3', str(R/'tools/pack_floppy_320.py'), 'boot.logical.img', '--format', 'cpm86-320', '--boot',

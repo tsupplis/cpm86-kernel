@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NATIVE_CPUS = ('8088', '8086')
 
 
-def check(cpu, media, editor=False, kernel=ROOT / 'cpmexp.sys'):
+def check(cpu, media, editor=False, kernel=ROOT / 'kernel' / 'cpmexp.sys'):
     folder = Path(tempfile.mkdtemp(prefix='live-'))
     print(f'{cpu}/{media}: {folder}', flush=True)
     kernel_bytes = kernel.read_bytes()
@@ -513,6 +513,6 @@ if __name__ == '__main__':
     parser.add_argument('--cpu', choices=['8088', '8086', 'v20', 'v30'], default='v20')
     parser.add_argument('--media', choices=['320', '720', '1440'], default='320')
     parser.add_argument('--editor', action='store_true')
-    parser.add_argument('--kernel', type=Path, default=ROOT / 'cpmexp.sys')
+    parser.add_argument('--kernel', type=Path, default=ROOT / 'kernel' / 'cpmexp.sys')
     args = parser.parse_args()
     check(args.cpu, args.media, args.editor, args.kernel)
