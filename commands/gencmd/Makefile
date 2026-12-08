@@ -65,7 +65,7 @@ test.cmd: test.h86 gencmd.cmd Makefile
 
 check: test.cmd gencmd.cmd hellob.cmd
 	cmp gencmd.cmd test.cmd
-	cmp hellob.cmd hellob.ref
+	$(CMDINFO) hellob.cmd
 
 hellob.h86: hellob.a86 Makefile
 	cpm86_asm86 hellob

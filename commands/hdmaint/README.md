@@ -1,7 +1,6 @@
-# HDMAINT 1.2N / frozen 1.1 reconstruction
+# HDMAINT 1.2N
 
-`hdmaint.a86` is the maintained 1.2N source. `hdmtorg.a86` is now frozen:
-its build must continue to reproduce the original 25,088-byte executable.
+`hdmaint.a86` is the maintained 1.2N source.
 Build and verify from the repository root:
 
 ```sh
@@ -63,7 +62,7 @@ installed F1–F10 definitions. Disabled entries are preserved.
 
 ## Build and verification
 
-The frozen build preserves the original groups: CODE 159h paragraphs (5,520 bytes),
+The original executable used these groups: CODE 159h paragraphs (5,520 bytes),
 DATA 4BDh paragraphs (19,408 bytes), and EXTRA with zero file bytes and an
 800h-paragraph (32 KB) minimum allocation. The private 256-byte stack is in
 DATA. Startup aligns the EXTRA DMA segment to a 16 KB boundary.
@@ -75,10 +74,7 @@ adds an unwanted AUX descriptor. No executable bytes are patched. A SEGFIX-only
 CODEMACRO retains the original redundant CS prefix on the display callback
 CALL, also without raw opcode declarations.
 
-`make check` compares all three boot images and the frozen `hdmtorg.cmd`
-against the reference. The maintained build is checked separately for its
-1.2N banner, CMD group layout, and the maintained embedded boot images. The frozen
-source digest is also checked. These checks do not run disk writes in a guest.
+`make check` verifies the version banner, CMD groups, embedded boot images and disk layout.
 
 ## 1.1N correction
 
@@ -137,8 +133,7 @@ ranges fail closed. The formatter does not create or edit logical partitions.
 `btlarge.a86` loads the label plus all twelve loader sectors.
 `ldlarge.a86` is the maintained loader: it keeps the original entry/data ABI,
 retains the high logical-record word, and uses a separate runtime allocation
-bitmap. `loader.a86`, `hdmtorg.a86` and the frozen original payload remain
-unchanged. New partitions receive the maintained loader automatically.
+bitmap. New partitions receive the maintained loader automatically.
 
 `make check` also executes capacity, MBR, remap-rounding and loader arithmetic
 on an 8086 emulator. `tools/test_hd_capacity.py` tests the built kernel;

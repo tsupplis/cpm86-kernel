@@ -1,8 +1,7 @@
 # PRINT V1.1 reconstruction
 
 `print.a86` is the maintained disassembly of `../../base/print.cmd`.
-`printorg.a86` is the frozen original source. Both currently reproduce the
-entire 5,120-byte CMD exactly, using ASM86 and GENCMD:
+Build with ASM86 and GENCMD:
 
 ```sh
 make -C commands/print check
