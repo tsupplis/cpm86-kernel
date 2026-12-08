@@ -1,4 +1,4 @@
-"""Run an unmodified ZEX exerciser with the production RUNZ80 on a CCP/M 8088."""
+"""Run an unmodified ZEX exerciser with the production RUNZ80 on the current project’s boot disk."""
 import argparse
 from hashlib import sha256
 import os
@@ -18,17 +18,17 @@ IMAGES = {
 
 
 def exercise(work, pce, name, image, groups, timeout):
-    from live import COMMAND, MEDIA, Monitor, REFERENCE, run, write_config
+    from live import BOOT, COMMAND, CONFIG, DATA, Monitor, ROOT, run, write_config
 
-    shutil.copy(MEDIA / "ccpmnative.img", work / "ccpm86.img")
-    shutil.copy(MEDIA / "diskdefs", work)
-    twist = REFERENCE / "tools/pack_floppy_order.py"
-    run(work, sys.executable, twist, "untwist", MEDIA / "ccpmtools.img", "logical")
+    shutil.copy(BOOT, work / "boot.img")
+    shutil.copy(CONFIG.parent / "diskdefs", work)
+    twist = ROOT / "tools/pack_floppy_order.py"
+    run(work, sys.executable, twist, "untwist", DATA, "logical")
     run(work, "cpmcp", "-f", "ccpm86-320", "logical", "0:runz80.cmd", "runz80.cmd")
     if (work / "runz80.cmd").read_bytes() != (COMMAND / "runz80.cmd").read_bytes():
         raise ValueError("Rebuild the tools image to test the current RUNZ80.CMD")
     run(work, "cpmcp", "-f", "ccpm86-320", "logical", image, "0:" + name + ".com")
-    run(work, sys.executable, twist, "twist", "logical", "ccpmtools.img")
+    run(work, sys.executable, twist, "twist", "logical", "data.img")
     write_config(work, "8088", speed=24)
     deadline = time.monotonic() + timeout
     with subprocess.Popen([pce, "-c", "test.cfg", "-t", "null", "-g", "vga"],

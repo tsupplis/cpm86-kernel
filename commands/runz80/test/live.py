@@ -1,31 +1,120 @@
-"""Exercise RUNZ80 on a single disposable CCP/M Native TMP boot (8088)."""
+"""Exercise the packaged RUNZ80 on disposable floppies from this project."""
 import argparse
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = Path(__file__).resolve().parent
 COMMAND = HERE.parent
 ROOT = COMMAND.parents[1]
-# All ports use the same CCP/M Native TMP test image and monitor.
-REFERENCE = Path(os.environ.get("CCPM86_ROOT", ROOT))
-if "CCPM86_ROOT" not in os.environ and not (REFERENCE / "tools/816/test_816_native.py").is_file():
-    REFERENCE = ROOT.parent / "ccpm86-kernel"
-if not (REFERENCE / "tools/816/test_816_native.py").is_file():
-    raise SystemExit("Set CCPM86_ROOT to the CCP/M-86 checkout for the Native TMP test")
-sys.path.insert(0, str(REFERENCE / "tools/816"))
-from test_816 import MEDIA, Monitor, run, write_config
-from test_816_native import fixture
+sys.path.insert(0, str(ROOT / "tools"))
+from runz80_guest import CONFIG, BOOT, DATA, BOOT_SLOT, DATA_SLOT, HELP_DRIVE
+
+
+def run(directory, *args, **kwargs):
+    result = subprocess.run(args, cwd=directory, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, **kwargs)
+    if result.returncode:
+        raise RuntimeError(f"{args}: {result.stdout.decode(errors='replace')}")
+
+
+def write_config(directory, cpu, speed=None):
+    config = CONFIG.read_text()
+    config = config.replace('"rom"', f'"{CONFIG.parent / "rom"}"')
+    config, matched = re.subn(r'(\bcpu\s*\{\s*model\s*=\s*)"[^"]+"', rf'\g<1>"{cpu}"', config)
+    if matched != 1:
+        raise ValueError("Expected one CPU model in the PCE configuration")
+    if speed is not None:
+        config, matched = re.subn(r'(\bcpu\s*\{[^}]*?\bspeed\s*=\s*)\d+', rf'\g<1>{speed}', config)
+        if matched != 1:
+            raise ValueError("Expected one CPU speed in the PCE configuration")
+    config = config.replace(BOOT_SLOT, "boot.img").replace(DATA_SLOT, "data.img")
+    (directory / "test.cfg").write_text(config.replace("sdl:lowpass=5000", "null"))
+
+
+class Monitor:
+    def __init__(self, process, directory):
+        self.process = process
+        self.dump = directory / "screen"
+
+    def send(self, command):
+        self.process.stdin.write(command + "\n")
+        self.process.stdin.flush()
+
+    def memory(self, address, count, advance=True):
+        self.dump.unlink(missing_ok=True)
+        if advance:
+            self.send("c 300000")
+        self.send(f'save "screen" bin {address} {count:x}')
+        deadline = time.monotonic() + 10
+        while not self.dump.exists() or self.dump.stat().st_size != count:
+            if self.process.poll() is not None or time.monotonic() > deadline:
+                raise RuntimeError("PCE did not deliver the memory dump")
+            time.sleep(.01)
+        return self.dump.read_bytes()
+
+    def screen(self):
+        data = self.memory("b800:0", 4000)
+        return "\n".join(data[i:i+160:2].decode("cp437").rstrip() for i in range(0, 4000, 160))
+
+    def wait(self, marker, prompt=False, polls=80):
+        suffix = "B>" if prompt is True else prompt
+        for _ in range(polls):
+            screen = self.screen()
+            body = screen.splitlines()[:-1]  # exclude status bar
+            if marker in screen and (not suffix or "\n".join(body).rstrip().endswith(suffix)):
+                print(marker, flush=True)
+                return screen
+        raise AssertionError(f"Missing {marker!r}\n{screen}")
+
+    def command(self, command):
+        keys = {" ": "Space", ":": "+Shift Semicolon -Shift", ".": "Period", "[": "LeftBracket", "]": "RightBracket",
+                ",": "Comma", "=": "Equal", "(": "+Shift 9 -Shift", ")": "+Shift 0 -Shift",
+                "*": "+Shift 8 -Shift", "?": "+Shift Slash -Shift"}
+        for char in command:
+            self.send("key " + keys.get(char, char) + "\nc 18000")
+        self.send("key Return")
+
+
+def fixture(work, name, source):
+    (work / (name + ".asm")).write_bytes(source.replace("\n", "\r\n").encode() + b"\x1a")
+    run(work, "cpm_asm80", name)
+    run(work, "hexcom", name + ".hex")
 
 
 def exercise(work, pce, prelim, assembler):
-    shutil.copy(MEDIA / "ccpmnative.img", work / "ccpm86.img")
-    shutil.copy(MEDIA / "diskdefs", work)
-    twist = REFERENCE / "tools/pack_floppy_order.py"
-    run(work, sys.executable, twist, "untwist", MEDIA / "ccpmtools.img", "logical")
+    shutil.copy(BOOT, work / "boot.img")
+    # HELP and the two loader-limit probes cannot share a 320K floppy.
+    # Check the shipped HELP topic before installing probes on the disposable B disk.
+    shutil.copy(DATA, work / "data.img")
+    write_config(work, "8088")
+    with subprocess.Popen([pce, "-c", "test.cfg", "-t", "null", "-g", "vga"],
+                          cwd=work, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.STDOUT, text=True,
+                          env=dict(os.environ, SDL_AUDIODRIVER="dummy")) as proc:
+        try:
+            m = Monitor(proc, work)
+            m.wait("A>", prompt="A>")
+            if HELP_DRIVE == "B":
+                m.command("b:")
+                m.wait("B>", prompt=True)
+            m.command("help runz80")
+            assert "RUNZ80 [d:]name[.ZPM|.COM] [arguments]" in m.wait("HELP>", prompt="HELP>")
+            m.send("key Return")
+            m.wait(HELP_DRIVE + ">", prompt=HELP_DRIVE + ">")
+            m.send("q")
+            assert proc.wait(timeout=10) == 0
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    shutil.copy(CONFIG.parent / "diskdefs", work)
+    twist = ROOT / "tools/pack_floppy_order.py"
+    run(work, sys.executable, twist, "untwist", DATA, "logical")
     # Keep the shipped command in its directory entry. Reclaim space on
     # this disposable copy for the two 62 KiB loader-limit fixtures.
     listing = subprocess.check_output(
@@ -42,11 +131,11 @@ def exercise(work, pce, prelim, assembler):
     fixture(work, "page", (HERE / "page.asm").read_text())
     fixture(work, "search", (HERE / "search.asm").read_text())
     fixture(work, "random", (HERE / "random.asm").read_text())
-    fixture(work, "args", (REFERENCE / "tools/816/args.asm").read_text())
-    fixture(work, "fileio", (REFERENCE / "tools/816/fileio.asm").read_text())
+    fixture(work, "args", (HERE / "args.asm").read_text())
+    fixture(work, "fileio", (HERE / "fileio.asm").read_text())
     fixture(work, "biosdisk", (HERE / "biosdisk.asm").read_text())
     fixture(work, "bdos", (HERE / "bdos.asm").read_text())
-    fixture(work, "biosio", (REFERENCE / "tools/816/biosio.asm").read_text())
+    fixture(work, "biosio", (HERE / "biosio.asm").read_text())
     expected = bytes(range(128))
     (work / "before.dat").write_bytes(expected)
     (work / "input.dat").write_bytes(expected)
@@ -85,7 +174,7 @@ def exercise(work, pce, prelim, assembler):
         names.extend(["asm.com", "hello.asm", "hello.hex"])
     for name in names:
         run(work, "cpmcp", "-f", "ccpm86-320", "logical", name, "0:")
-    run(work, sys.executable, twist, "twist", "logical", "ccpmtools.img")
+    run(work, sys.executable, twist, "twist", "logical", "data.img")
     write_config(work, "8088")
     with subprocess.Popen([pce, "-c", "test.cfg", "-t", "null", "-g", "vga"],
                           cwd=work, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
@@ -93,10 +182,6 @@ def exercise(work, pce, prelim, assembler):
                           env=dict(os.environ, SDL_AUDIODRIVER="dummy")) as proc:
         try:
             m = Monitor(proc, work)
-            m.wait("A>", prompt="A>")
-            m.command("help runz80")
-            assert "RUNZ80 [d:]name[.ZPM|.COM] [arguments]" in m.wait("HELP>", prompt="HELP>")
-            m.send("key Return")
             m.wait("A>", prompt="A>")
             m.command("b:")
             m.wait("B>", prompt=True)
@@ -142,7 +227,7 @@ def exercise(work, pce, prelim, assembler):
         finally:
             if proc.poll() is None:
                 proc.kill()
-    run(work, sys.executable, twist, "untwist", "ccpmtools.img", "after")
+    run(work, sys.executable, twist, "untwist", "data.img", "after")
     run(work, "cpmcp", "-f", "ccpm86-320", "after", "0:output.dat", "result")
     assert (work / "result").read_bytes() == expected
     run(work, "cpmcp", "-f", "ccpm86-320", "after", "0:after.dat", "renamed")
@@ -180,7 +265,7 @@ def exercise(work, pce, prelim, assembler):
         assert page[0x6c:0x7c] == second + bytes(4)
         assert page[0x80:0x81 + len(tail)] == bytes([len(tail)]) + tail
     print("PASS default FCBs and counted tails verified from page-zero dumps")
-    print("PASS Native TMP, 8088: output record verified byte for byte", flush=True)
+    print("PASS RUNZ80, 8088: output record verified byte for byte", flush=True)
 
 
 if __name__ == "__main__":

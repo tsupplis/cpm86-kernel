@@ -19,7 +19,6 @@ blocks=kib*1024//bs;assert blocks<=4096
 # Rebuilt maintained HDMAINT provides the unchanged label identity/setup and
 # its updated loader. CDOS interoperability uses the same prepared volume.
 maint=ROOT/'commands/hdmaint'
-if cdos:maint=ROOT.parent/'ccpm86-kernel/commands/hdmaint'
 if A.maint:maint=A.maint
 b=(maint/'hdmaint.cmd').read_bytes();n=int.from_bytes(b[1:3],'little')*16;data=b[128+n:]
 label=bytearray(data[0x16fe:0x18fe]);W=lambda at,v:struct.pack_into('<H',label,at,v)

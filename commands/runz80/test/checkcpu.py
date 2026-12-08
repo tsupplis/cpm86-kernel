@@ -6,23 +6,14 @@ import subprocess
 import tempfile
 
 COMMAND = Path(__file__).resolve().parents[1]
-ROOT = COMMAND.parents[1]
-REFERENCE = "b2cf11c124e8cb4815ed14aa66e56c2ebdd7c42c"
+# Archived C oracle from revision b2cf11c124e8cb4815ed14aa66e56c2ebdd7c42c.
+REFERENCE = COMMAND / "test/reference"
 EXPECTED = "12896 instruction cases, 0 differences"
 
 
 def compare(work, compiler, reference):
     for name in ("z80.c", "z80.h"):
-        if reference:
-            shutil.copyfile(reference / name, work / name)
-        else:
-            result = subprocess.run(
-                ["git", "show", f"{REFERENCE}:commands/runz80/{name}"],
-                cwd=ROOT, capture_output=True,
-            )
-            if result.returncode:
-                raise SystemExit("Set Z80_REF to the archived CCP/M RUNZ80 C source directory")
-            (work / name).write_bytes(result.stdout)
+        shutil.copyfile(reference / name, work / name)
     shutil.copyfile(COMMAND / "zcore.asm", work / "zcore.asm")
     shutil.copyfile(COMMAND / "test/opcheck.c", work / "opcheck.c")
     for args in (
@@ -42,7 +33,7 @@ def compare(work, compiler, reference):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cc", default="aztec43_acc")
-    parser.add_argument("--reference", type=Path)
+    parser.add_argument("--reference", type=Path, default=REFERENCE)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         compare(Path(tmp), args.cc, args.reference)

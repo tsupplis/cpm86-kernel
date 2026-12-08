@@ -35,9 +35,8 @@ reads return FFh and port writes are ignored.
 
 ## Tests
 
-With the CCP/M-86 reference media built, `make -C commands/runz80 check-live` boots one
-disposable Native TMP image in PCE. From a port, keep the CCP/M-86 checkout
-alongside it or set `CCPM86_ROOT` to its path. Override `PCE` for a headless binary.
+Build this project’s floppy images, then run `make -C commands/runz80 check-live`.
+PCE boots a disposable copy of the local system disk. Override `PCE` to select the emulator.
 The runner and RUNZ80-specific guest fixtures are in `test/`. They check
 instructions, loader limits, arguments, sequential copying, wildcard search
 and random file access, plus edited console input and raw BIOS I/O.
@@ -49,9 +48,7 @@ Pass optional guest programs through `TEST_ARGS`:
   that it replaces an existing HEX file with the expected object code.
 
 Run `make -C commands/runz80 check-cpu` for 12,896 single-instruction
-comparisons against the archived CCP/M C core (commit `b2cf11c`). Source archives and
-shallow clones can set `Z80_REF` to a directory containing that revision’s `z80.c` and
-`z80.h`. The cases cover all seven opcode
+comparisons against the reference C core included in `test/reference/`. The cases cover all seven opcode
 families, register and memory results, flags, and address wraparound.
 
 For the full ZEX instruction vectors, run the following with Frank Cringle’s
