@@ -80,7 +80,7 @@ def text_span(img, p, end):
     return None
 
 
-def classify(img, lo, tables, refs):
+def classify(img, lo, tables, refs, labels):
     """[(kind, start, end)] covering the whole area.
 
     Every address the code points at starts a new object, so a text run never
@@ -90,6 +90,9 @@ def classify(img, lo, tables, refs):
     n = len(img)
     tab_at = {t - lo: 2 * len(ws) for t, ws in tables.items()
               if lo <= t < lo + n}
+
+    # Adjacent zero-filled objects can have distinct assembly labels.
+    zero_boundaries = {address - lo for address in labels}
 
     def run_from(off):
         k = off
@@ -131,7 +134,7 @@ def classify(img, lo, tables, refs):
             p += tab_at[p]
             continue
         q = p
-        while q < n and img[q] == 0 and (q == p or q not in cuts):
+        while q < n and img[q] == 0 and (q == p or (q not in cuts and q not in zero_boundaries)):
             q += 1
         if q - p >= ZERO_MIN:
             close(p)
@@ -228,7 +231,9 @@ def survey(binf, base, lines):
     img = bytes(get(lo, end))
     refs = pointer_vars(img, lo, references(seen, lo, end))
     tables = {t: (s, ws) for t, (s, ws) in tabs.items() if lo <= t < end}
-    segs = classify(img, lo, {t: ws for t, (_, ws) in tables.items()}, refs)
+    labels = [addr for i, addr, _ in data_lines(lines, lo)
+              if re.match(r'^\w+\s+(?:db|dw)\s', lines[i])]
+    segs = classify(img, lo, {t: ws for t, (_, ws) in tables.items()}, refs, labels)
     pos = lo
     for kind, a, b in segs:
         if a != pos or b <= a:

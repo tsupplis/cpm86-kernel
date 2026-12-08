@@ -31,7 +31,7 @@ def code_db_lines(lines, first_size):
     """
     out, addr, started, after_start = [], None, False, False
     for i, ln in enumerate(lines):
-        if re.match(r'^\s*org\s+100h\b', ln, re.I):
+        if re.match(r'^\s*org\s+0*100h\b', ln, re.I):
             addr, started = CODE_START, True
             continue
         if not started:
@@ -49,7 +49,7 @@ def code_db_lines(lines, first_size):
             continue
         if re.match(r'^start:', ln):
             addr, after_start = CODE_START, True
-            continue
+            ln = ln.partition(':')[2]
         sz = line_size(ln)
         if sz is not None:
             if addr is not None:
