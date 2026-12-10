@@ -13,12 +13,12 @@ all: $(TOOLS)
 
 dform.obj: dform.a86 ccpmio.a86 $(INCS) Makefile
 
-# DSKMAINT owns boot image generation. DFORM keeps only generated includes.
-../dskmaint/bootsect.bin: ../dskmaint/bootsect.a86 ../dskmaint/Makefile
-	$(MAKE) -C ../dskmaint bootsect.bin
+# Let DSKMAINT check its inputs on every build. Consumers track the binary timestamps.
+.PHONY: FORCE
+FORCE:
 
-../dskmaint/loader.bin: ../dskmaint/loader.a86 ../dskmaint/Makefile
-	$(MAKE) -C ../dskmaint loader.bin
+../dskmaint/bootsect.bin ../dskmaint/loader.bin: FORCE
+	$(MAKE) -C ../dskmaint $(@F)
 
 %.inc: ../dskmaint/%.bin Makefile
 	$(BIN2ASM) -m -f $@ $<

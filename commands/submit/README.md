@@ -84,7 +84,6 @@ PL/M-86 X304. The source is correct; the compiler is a different build from DRI'
 ## Verification
 
 Compiles with 0 warnings and 0 errors. All 20 procedures present in the same order as the
-original. Confirmed on real hardware (PCE IBM PC, CP/M-86 1.1): `submit test` read `TEST.SUB`,
-wrote `$$$.SUB`, and the CCP consumed and executed the submitted commands.
+original.
 
-`make cpmtest.img` builds a test floppy with `submit.cmd` and `test.sub` for this purpose.
+Run `make check` to exercise SUBMIT under emu2 and verify the generated queue.

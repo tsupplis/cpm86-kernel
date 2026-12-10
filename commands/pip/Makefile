@@ -51,7 +51,7 @@ bptest.h86: bptest.a86
 	$(INTEL_PLM86) $^ debug 'optimize(3)' xref
 
 clean:
-	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn ccpmtest.img
+	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn
 	rm -f *.loc *.mp? *.lnk
 
 # emu2 runs the CP/M-86 .cmd directly; EMU2_DRIVE_A maps A: onto a host dir.
@@ -74,12 +74,3 @@ test: pip.cmd
 	emu2 pip.cmd 't4.prn=$(TESTSRC)[V]'
 	cmp t1.prn t4.prn
 	@echo "PASS: pip"
-
-cpmtest.img: bptest.cmd pip.cmd cpmbase.img
-	cp cpmbase.img cpmtest.img
-	cpmrm -f ibmpc-514ss cpmtest.img 0:*.cmd
-	cpmrm -f ibmpc-514ss cpmtest.img 0:test.txt
-	cpmcp -f ibmpc-514ss cpmtest.img bptest.cmd 0:
-	cpmcp -f ibmpc-514ss cpmtest.img pip.cmd 0:
-	cpmls -F -f ibmpc-514ss cpmtest.img 0:*.*
-

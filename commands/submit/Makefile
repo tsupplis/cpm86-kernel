@@ -50,30 +50,11 @@ submit.loc: submit.obj scd.obj
 	$(INTEL_PLM86) $^ debug 'optimize(3)' xref
 
 clean:
-	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn cpmtest.img
+	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn
 	rm -f *.loc *.mp? *.lnk *.hex '$$$$$$.sub'
 
-test-a: submit.cmd
-	rm -f '$$$$$$.sub'
-	emu2 submit.cmd testa.sub
-	@xxd '$$$$$$.sub'
+.PHONY: check test-a test-b test-c
+check: test-a test-b test-c
 
-test-b: submit.cmd
-	rm -f '$$$$$$.sub'
-	emu2 submit.cmd testb.sub
-	@xxd '$$$$$$.sub'
-
-test-c: submit.cmd
-	rm -f '$$$$$$.sub'
-	emu2 submit.cmd testc.sub
-	@xxd '$$$$$$.sub'
-
-cpmtest.img: test.sub submit.cmd cpmbase.img
-	cp cpmbase.img cpmtest.img
-	cpmrm -f ibmpc-514ss cpmtest.img 0:*.cmd
-	cpmrm -f ibmpc-514ss cpmtest.img 0:test.sub
-	cpmcp -f ibmpc-514ss cpmtest.img submit.cmd 0:
-	cpmcp -f ibmpc-514ss cpmtest.img test.sub 0:
-	cpmls -F -f ibmpc-514ss cpmtest.img 0:*.*
-
-
+test-a test-b test-c: test-%: submit.cmd test%.sub check.py
+	python3 -B check.py test$*.sub

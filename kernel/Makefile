@@ -1,11 +1,13 @@
 .PHONY: all check clean gendef
 all: cpm.sys cpmorg.sys cpmexp.sys mbc816.sys mbcv20.sys ad88.sys
 
-gendef:
-	$(MAKE) -C ../commands/gendef all
+gendef: ../commands/gendef/gendef.cmd
 
-../commands/gendef/gendef.cmd: | gendef
-	@test -s $@
+.PHONY: FORCE_GENDEF
+FORCE_GENDEF:
+
+../commands/gendef/gendef.cmd: FORCE_GENDEF
+	$(MAKE) -C ../commands/gendef gendef.cmd
 
 cpm.sys: cpm86.h86
 	cpm86_gencmd cpm86.h86 8080 "CODE[A51,M0000]"
@@ -112,7 +114,7 @@ pcbioexp.h86: putexp.lib pc816.lib pc816x.lib ccpexp.equ bdosbind.equ lineedit.l
 
 # GENDEF supplies DPBs only. Symbolic ORGs in PCDISKS.DEF use placement
 # constants defined by each BIOS; headers and buffers remain BIOS-owned.
-pcdisks.lib: pcdisks.def ../tools/build_disk_tables.sh ../commands/gendef/gendef.plm ../commands/gendef/glit.plb ../commands/gendef/gtoken.plm ../commands/gendef/gendef.cmd
+pcdisks.lib: pcdisks.def ../tools/build_disk_tables.sh ../commands/gendef/gendef.cmd
 	sh ../tools/build_disk_tables.sh pcdisks '$$BC'
 
 pcbios.h86 pcbioexp.h86: pcfloppy.lib pcdisks.lib
