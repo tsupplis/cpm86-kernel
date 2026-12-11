@@ -265,6 +265,12 @@ guard_end equ 7000h
               'WRITE\r\nHELLO\r\nSAVE 1 FIRST.COM\r\nSAVE 2 SECOND.COM\r\nSAVE 2 FIRST.COM\r\nSAVE 251 BAD.COM\r\nARGS $1 $2\r\nDONE\r\n')
     (folder / 'bridge.sub').write_bytes(script.encode() + b'\x1a')
     run('cpmcp', '-T', 'raw', '-f', fmt, 'work.img', 'bridge.sub', '0:BRIDGE.SUB')
+    # Put the success string in the second extent. The program prints it only
+    # when launched in user 2, so the test also checks the guest's user area.
+    sysprobe = bytes.fromhex('1e ff 0e 20 cd 05 00 fe 02 c0 11 00 41 0e 09 cd 05 00 c9')
+    (folder / 'shared.com').write_bytes(sysprobe.ljust(16384, b'\0') + b'SHARED USER TWO PASS$')
+    run('cpmcp', '-T', 'raw', '-f', fmt, 'work.img', 'shared.com', '0:SHARED.COM')
+    run('cpmchattr', '-f', fmt, 'work.img', 's', '0:SHARED.COM')
     # Same basename proves CMD takes precedence over COM.
     run('cpmcp', '-T', 'raw', '-f', fmt, 'work.img', 'hello.com', '0:NATIVE.COM')
     (folder / 'empty.com').write_bytes(b'')
@@ -336,6 +342,30 @@ guard_end equ 7000h
                 from test_editor_live import check as check_editor
                 check_editor(send, screen)
                 editor = False
+            if cpu not in NATIVE_CPUS:
+                command('user 2')
+                screen()
+                for invocation in ('shared', 'a:shared'):
+                    if ':' in invocation:
+                        command('b:')
+                        screen()
+                    command(invocation)
+                    deadline = time.monotonic() + 30
+                    while True:
+                        output = screen()
+                        if 'SHARED USER TWO PASS' in output:
+                            break
+                        assert 'E/EMPTY' not in output and time.monotonic() < deadline, output
+                    # Clear the success marker before the next invocation.
+                    command('a:')
+                    screen()
+                    command('user 0')
+                    screen()
+                    command('clear')
+                    wait('CLEARED')
+                    if ':' not in invocation:
+                        command('user 2')
+                        screen()
             # A typed name cannot impersonate the resident prompt token.
             command('[putoff]')
             wait('[PUTOFF]?')

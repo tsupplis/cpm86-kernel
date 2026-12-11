@@ -22,9 +22,25 @@
 
 SIZE816:
 	call	RELEASE816
-	mov	dx,offset ccp_file
-	mov	cl,35
+; OPEN marks FCB name byte 8 for a user-0 SYS file. Function 35 scans
+; the current user's directory, even when called with that open FCB.
+	test	byte ptr ccp_file+8,80h
+	jz	SIZELOCAL816
+	mov	dl,0ffh
+	mov	cl,32
 	int	224
+	push	ax
+	xor	dl,dl
+	mov	cl,32
+	int	224
+	call	FSIZE816
+	pop	dx
+	mov	cl,32
+	int	224
+	jmps	SIZECHECK816
+SIZELOCAL816:
+	call	FSIZE816
+SIZECHECK816:
 ; BDOS 35 supplies a 24-bit record count, not an AL success indication.
 	cmp	byte ptr ccp_file+35,0
 	jne	SIZEBIG816
@@ -34,6 +50,11 @@ SIZE816:
 	or	ax,ax
 	jz	SIZEEMPTY816
 	mov	word ptr loadrecs816,ax
+	ret
+FSIZE816:
+	mov	dx,offset ccp_file
+	mov	cl,35
+	int	224
 	ret
 SIZEBIG816:
 	mov	dx,offset large816
