@@ -51,7 +51,7 @@ CPM80FILES = $(wildcard ../cpm80/*)
 
 
 # Tools that are the same whichever kernel the image carries.
-SHARED     = $(SETUP) $(CONFIG) $(PRINT) $(DREDIX)
+SHARED     = $(CMDDIR)/ver/ver.cmd $(SETUP) $(CONFIG) $(PRINT) $(DREDIX)
 
 CORETOOLS  = $(PIP) $(STAT) $(SUBMIT) $(ED) $(FUNCTION) \
              $(HELP) $(ASSIGN) $(MFORM) \

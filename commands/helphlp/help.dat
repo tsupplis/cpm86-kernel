@@ -1161,6 +1161,17 @@
     Options can be combined, for example GENDEF PCDISKS $BC.
     Omitting B preserves the full disk-table output.
 
+///1VER
+    Syntax:
+
+    VER
+
+    Explanation:
+
+    Display the OS, BDOS version, machine family and PC-MODE when active.
+    Memory (limit/avail) gives the largest allocatable block and total
+    conventional RAM in KiB. A question mark means the query failed.
+
 ///1LINEEDIT
     EXP line editing (PC console only):
 

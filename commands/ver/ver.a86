@@ -1,0 +1,259 @@
+; Native CP/M-86 family version and memory report for IBM PC compatibles.
+; Based on the MIT-licensed VER and MEM utilities from cpm86-hacking.
+;
+; MIT License
+;
+; Copyright (c) 2021 tsupplis
+;
+; Permission is hereby granted, free of charge, to any person obtaining a copy
+; of this software and associated documentation files (the "Software"), to deal
+; in the Software without restriction, including without limitation the rights
+; to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+; copies of the Software, and to permit persons to whom the Software is
+; furnished to do so, subject to the following conditions:
+;
+; The above copyright notice and this permission notice shall be included in all
+; copies or substantial portions of the Software.
+;
+; THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+; IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+; FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+; AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+; LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+; SOFTWARE.
+
+        title 'VER'
+bdos    equ 0e0h
+        cseg
+start:
+        mov ax,ds
+        mov ss,ax
+        mov sp,offset stack_top
+        mov cl,0ch
+        int bdos
+        mov bdos_version,ax
+
+; The version word combines the OS family and the packed BDOS revision.
+; Function A3h supplies the separate OS revision on the multiuser families.
+        mov dx,offset cpm
+        cmp ax,0022h
+        je single_user
+        mov dx,offset mpm
+        cmp ah,15h
+        je multi_user
+        mov dx,offset dosplus
+        cmp ax,1041h
+        je multi_user
+        cmp ah,14h
+        jne unknown_os
+        mov dx,offset multi_dos
+        cmp al,66h
+        jae multi_user
+        mov dx,offset cdos_xm
+        cmp al,50h
+        jae multi_user
+        mov dx,offset concurrent
+        cmp al,30h
+        je multi_user
+        cmp al,31h
+        je multi_user
+        mov dx,offset cdos
+multi_user:
+        call puts
+        mov cl,0a3h
+        int bdos
+        mov al,bl
+        call version
+        jmp os_done
+single_user:
+        call puts
+        jmp os_done
+unknown_os:
+        mov dx,offset generic
+        call puts
+os_done:
+        mov dx,offset bdos_label
+        call puts
+        mov ax,bdos_version
+        call version
+        mov dx,offset machine
+        call puts
+        call cpu_family
+        call puts
+
+; P_PDADR and the parent descriptor layout are shared by CCP/M 3.1
+; and CDOS 4.1. Only report PC-MODE when PCTmp is in our own ancestry.
+        mov ax,bdos_version
+        cmp ax,1431h
+        jb memory
+        cmp ax,1441h
+        ja memory
+        mov cl,9ch
+        int bdos
+        mov cx,64
+parent:
+        or bx,bx
+        jz memory
+        cmp es:word ptr 8[bx],4350h
+        jne next_parent
+        cmp es:word ptr 10[bx],6d54h
+        jne next_parent
+        cmp es:byte ptr 12[bx],'p'
+        jne next_parent
+        mov dx,offset pcmode
+        call puts
+        jmp memory
+next_parent:
+        mov bx,es:1eh[bx]
+        loop parent
+
+memory:
+        mov dx,offset mem_label
+        call puts
+        mov dx,offset block
+        mov cl,35h
+        int bdos
+        or al,al
+        jnz unavailable
+        mov ax,paragraphs
+        push ax
+; On plain CP/M-86 this is a query. Concurrent kernels reserve the
+; returned segment. Free that segment only, before console output.
+        mov ax,bdos_version
+        cmp ah,14h
+        jne report_limit
+        mov dx,offset block
+        mov cl,39h
+        int bdos
+report_limit:
+        pop ax
+        mov cl,6
+        shr ax,cl               ; 64 paragraphs per whole KiB
+        call decimal
+        mov dx,offset kilobytes
+        call puts
+        jmp total
+unavailable:
+        mov dx,offset unknown
+        call puts
+total:
+        mov dx,offset slash
+        call puts
+; IBM BIOS data area, conventional RAM in KiB. Native CCP/M may
+; block BIOS interrupts; reading the equipment value needs no INT 12h.
+        mov ax,40h
+        mov es,ax
+        mov ax,es:word ptr .13h
+        cmp ax,640
+        jbe show_total
+        mov ax,640
+show_total:
+        call decimal
+        mov dx,offset ending
+        call puts
+        xor cx,cx
+        xor dx,dx
+        int bdos
+
+; Return the family label in DX. Adapted from cpm86-ports/cpu/CPUID.
+; AAD with a base of 16 produces 17 on Intel and 11 on NEC.
+cpu_family:
+        mov ax,0101h
+        db 0d5h,10h             ; AAD 16
+        cmp al,11
+        mov dx,offset cpu_nec
+        je cpu_done
+
+; The 8086 shifts all 33 times. Later Intel CPUs mask CL to 1.
+        mov ax,0ffffh
+        mov cl,33
+        shr ax,cl
+        mov dx,offset cpu_86
+        or ax,ax
+        jz cpu_done
+
+; In real mode FLAGS bit 15 is fixed high on the 186 and low on 286+.
+; On the latter, use CPUID's six-byte SIDT test. A 286 stores FFh in
+; the last byte; the real-mode IDT on the IBM PC is in low memory.
+        pushf
+        pop ax
+        test ax,8000h
+        mov dx,offset cpu_186
+        jnz cpu_done
+        sub sp,6
+        mov bp,sp
+        db 0fh,01h,4eh,00h      ; SIDT [BP], scratch is in SS
+        mov al,5[bp]
+        add sp,6
+        mov dx,offset cpu_286
+        cmp al,0ffh
+        je cpu_done
+        mov dx,offset cpu_386
+cpu_done:
+        ret
+
+; AL contains a packed revision, major in the high nibble.
+version:
+        push ax
+        mov cl,4
+        shr al,cl
+        xor ah,ah
+        call decimal
+        mov dx,offset dot
+        call puts
+        pop ax
+        and ax,0fh
+; Print unsigned AX, including zero, using a five-digit buffer.
+decimal:
+        mov di,offset digits_end
+        mov bx,10
+digit:
+        xor dx,dx
+        div bx
+        add dl,'0'
+        dec di
+        mov [di],dl
+        or ax,ax
+        jnz digit
+        mov dx,di
+puts:
+        mov cl,9
+        int bdos
+        ret
+
+        dseg
+        org 100h
+cpm         db 'Operating System (CP/M-86 1.x$'
+generic     db 'Operating System (CP/M-86$'
+concurrent  db 'Operating System (Concurrent CP/M-86 $'
+cdos        db 'Operating System (Concurrent DOS $'
+cdos_xm     db 'Operating System (Concurrent DOS XM $'
+multi_dos   db 'Operating System (Multiuser DOS $'
+mpm         db 'Operating System (MP/M-86 $'
+dosplus     db 'Operating System (DOS Plus $'
+bdos_label  db ')',13,10,'CP/M BDOS Version ($'
+machine     db ')',13,10,'Machine ($'
+cpu_nec     db 'V20)',13,10,'$'
+cpu_86      db '8086)',13,10,'$'
+cpu_186     db '80186)',13,10,'$'
+cpu_286     db '80286)',13,10,'$'
+cpu_386     db '386+)',13,10,'$'
+pcmode      db 'Mode (PC-MODE)',13,10,'$'
+mem_label   db 'Memory (limit/avail) ($'
+ending      db 'K)',13,10,'$'
+unknown     db '?$'
+dot         db '.$'
+slash       db '/$'
+kilobytes   db 'K$'
+digits      rb 5
+digits_end  db '$'
+bdos_version dw 0
+block       dw 0
+paragraphs  dw 0fffeh
+            db 0
+            rb 1                 ; align the word stack
+            rw 63
+            dw 0                 ; include the stack in the GENCMD data group
+stack_top   equ offset $
+            end

@@ -199,6 +199,7 @@ Original/patched binaries live in `base/`; source builds live in `commands/`. Im
 | `setup` | Updated 1.0→1.2 | Reconstructed CP/M-86 source |
 | `stat` | Original | Adapted from CP/M-80 2.2 |
 | `submit`  | DR-patched | Adapted from CP/M-80 2.2 |
+| [`ver`](commands/ver/) | — | Display the OS, BDOS version, CPU family and memory limits. Included with HELP VER on the stock and EXP system disks. |
 | `tod` | — (superseded) | New, CP/M-86 rewrite |
 | `atinit` | Imported from [cpm86-hacking](https://github.com/tsupplis/cpm86-hacking) | — |
 | `asm80` | — | Adapted from CP/M-80 2.2 and translated using XLT86 |
