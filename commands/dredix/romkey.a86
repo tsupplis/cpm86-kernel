@@ -1,9 +1,0 @@
-; DRC small model: near call, return the IBM PC keyboard word in AX.
-; Called only on single-user CP/M-86. Concurrent owns its console via XIOS.
-        cseg
-        public romkey
-romkey:
-        mov ah,0
-        int 16h
-        ret
-        end

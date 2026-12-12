@@ -4,7 +4,7 @@
 
 #include "ctype.h"
 #include "errno.h"
-extern WORD errno;
+
 
 
 
@@ -90,7 +90,7 @@ bufcmd()
 
 VOID
 readfile(name, fresh)
-BYTE name[];
+char name[];
 BOOLEAN fresh;
 /****************************************************************/
 /*								*/
@@ -99,7 +99,7 @@ BOOLEAN fresh;
 {
 	BOOLEAN first, readok, havemsg, splitline;
 	WORD len, c;
-	BYTE s[MAXPOS + 1];
+	char s[MAXPOS + 1];
 	FILE *fil;
 	TLINENUM seekplace;
 
@@ -116,9 +116,11 @@ BOOLEAN fresh;
 	Whome();
 	if (STREQ(name, "") || (fil = fopen(name, "r")) == NULL) {
 		havemsg = TRUE;
+		if (fresh && *name && errno != ENOENT)
+			buffer[curbuf].partial = TRUE;
 		Wmsg("Can't open ");
 		Wmsgx(name);
-		if (fresh)
+		if (fresh && !buffer[curbuf].partial)
 			Wmsgx("; new file assumed");
 	}
 	else {
@@ -128,16 +130,16 @@ BOOLEAN fresh;
 		Whome();
 		/* Hold the next character so a full line followed by a newline
 		   produces one editor line, even at exactly MAXPOS bytes. */
-		c = getc(fil);
+		c = agetc(fil);
 		while (c != EOF) {
 			len = 0;
 			while (c != EOF && c != '\n' && len < MAXPOS) {
 				s[len++] = c;
-				c = getc(fil);
+				c = agetc(fil);
 			}
 			s[len] = '\0';
 			if (c == '\n')
-				c = getc(fil);
+				c = agetc(fil);
 			else if (c != EOF)
 				splitline = TRUE;
 			Blapp(s);
@@ -150,6 +152,8 @@ BOOLEAN fresh;
 			}
 		}
 		readok = ferror(fil) == 0;
+		if (fresh && (Bfull || !readok))
+			buffer[curbuf].partial = TRUE;
 		fclose(fil);
 	}
 	Bseek(seekplace, LEFT);
@@ -228,7 +232,7 @@ readin()
    Never treat a locked file or an I/O failure as permission to replace it. */
 static WORD
 fileexists(name)
-BYTE *name;
+char *name;
 {
 	FILE *fp;
 	fp = fopen(name, "r");
@@ -290,7 +294,7 @@ writeout()
 	TLINENUM i;
 	BYTE *s;
 	FILE *fil;
-	BYTE filename[MAXFNAME + 1], backname[MAXFNAME + 5], temp[MAXFNAME + 5];
+	char filename[MAXFNAME + 1], backname[MAXFNAME + 5], temp[MAXFNAME + 5];
 	WORD dot, original, backup;
 	BOOLEAN err;
 	strcpy(filename, Bfname());
@@ -298,6 +302,12 @@ writeout()
 		if (!filecmd())
 			return;
 		strcpy(filename, Bfname());
+	}
+	/* Refusing every existing destination also protects drive aliases and
+	   backup names. A new filename lets the user salvage the loaded text. */
+	if (buffer[curbuf].partial && fileexists(filename) != 0) {
+		Wmsg("Incomplete load; use a new filename");
+		return;
 	}
 	for (dot = strlen(filename); dot > 0 && filename[dot] != '.'; dot--)
 		;
@@ -329,7 +339,7 @@ writeout()
 	Wmsgx(filename);
 	err = FALSE;
 	for (i = 1; (s = Blget(i)) != NULL; i++) {
-		if (fputs(s, fil) == EOF || fputc('\n', fil) == EOF) {
+		if (fputs((const char *)s, fil) == EOF || aputc('\n', fil) == EOF) {
 			err = TRUE;
 			break;
 		}
@@ -344,7 +354,7 @@ writeout()
 		return;
 	}
 	original = fileexists(filename);
-	if (original < 0) {
+	if (original < 0 || (original && buffer[curbuf].partial)) {
 		unlink(temp);
 		Wmsg("Cannot check original");
 		return;

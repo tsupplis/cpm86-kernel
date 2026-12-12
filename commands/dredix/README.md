@@ -1,6 +1,6 @@
 # DREDIX on IBM PC CP/M-86 and Concurrent CP/M-86
 
-Build with `make`. The build generates its CRLF linker input file.
+Build with `make`. The editor builds with Aztec C in the CP/M-86 small model.
 The same `dredix.cmd` selects its console at startup using BDOS function 12.
 
 On single-user CP/M-86, the keyboard uses IBM ROM BIOS interrupt 16h.
@@ -25,7 +25,9 @@ CP/M-86 it also restores the BDOS output mode, delimiter and function keys.
 ## Editor data
 
 `help.edx` supplies the editor's help screens; `lsn.edx` supplies its
-interactive lessons. These original data files are kept beside the DREDIX
+interactive lessons. These data files are kept beside the DREDIX
 sources and packaged on the same image as DREDIX.CMD. They are independent
 of the system HELP.HLP database. Select that disk as the current drive when
 using the editor data; the existing editor searches the current drive, then A:.
+
+If a file only partly loads, Alt-W refuses to overwrite an existing file. Use Alt-F to choose an unused filename and Alt-W to save the text that fit. Reopen the saved copy to edit and save it normally.

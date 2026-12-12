@@ -191,8 +191,7 @@ Memory to store text is full!
 
 No more text can be read in, and no more editing can be done.
 
-You should exit from DREDIX immediately and start over.  If you have made
-changes that you want to save, you may issue a write command.  If you haven't
-made any changes, just exit.
+If the file only partly loaded, use Alt-f to choose an unused filename,
+then Alt-w to save the text that fit. Reopen this copy to edit it normally.
 f you have made
 changes that you want to save, you may issue 

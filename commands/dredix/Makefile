@@ -1,39 +1,33 @@
-# DREDIX — local command build.
-# all builds the declared tools; check validates them; clean removes generated files.
+# DREDIX — Aztec C, small-model CP/M-86 command.
+CC=aztec43_acc
+CFLAGS=-target=cpm86 -Ospeed -squeeze -I.
+OBJECTS=common.o ebuf.o ecmdblk.o ecmdglb.o ecmdio.o ecmdsta.o ed.o ehelp.o ekey.o elesson.o \
+ emem.o epat.o ewdv.o ewv.o oscall.o vd.o vk.o romkey.o
+
+# Aztec can return success after a warning. Check compiler, assembler and
+# linker output while preserving diagnostics and tool failures.
+define aztec
+@echo "$(CC) $(1)"
+@output=$$($(CC) $(1) 2>&1); status=$$?; \
+ printf '%s\n' "$$output" | awk '{print} tolower($$0) ~ /(^|[ :])warning([ :]|$$)/ {warn=1} END {exit warn}'; \
+ test $$? -eq 0 && test $$status -eq 0
+endef
+
 .PHONY: all check clean
+.DELETE_ON_ERROR:
+all: dredix.cmd
 
-CMDINFO=cmdinfo
-RASM86=pcdev_rasm86
-DRC86=drccpm_cc
-DRCLINK86=drccpm_link
-RM=rm -f
+dredix.cmd: $(OBJECTS)
+	$(call aztec,-target=cpm86 -o $@ $(OBJECTS))
 
-TOOLS=dredix.cmd
+%.o: %.c Makefile $(wildcard *.h)
+	$(call aztec,$(CFLAGS) -c -o $@ $<)
 
-all: $(TOOLS)
+%.o: %.asm Makefile
+	$(call aztec,-target=cpm86 -c -o $@ $<)
 
-dredix.cmd: ed.obj common.obj ekey.obj ebuf.obj ecmdglb.obj ecmdio.obj epat.obj \
- emem.obj ecmdblk.obj ewv.obj ehelp.obj elesson.obj ewdv.obj ecmdsta.obj \
- vd.obj vk.obj romkey.obj dredix.inp Makefile
-	$(DRCLINK86) 'dredix[input]'
-	$(CMDINFO) $@
-
-dredix.inp: Makefile
-	printf '%s\r\n' 'dredix=ed,' 'common,' 'ekey,' 'ebuf,' 'ecmdglb,' \
-	  'ecmdio,' 'epat,' 'emem,' 'ecmdblk,' 'ewv,' 'ehelp,' 'elesson,' \
-	  'ewdv,' 'ecmdsta,' 'vd,' 'vk,' 'romkey' > $@
-
-romkey.obj: romkey.a86 Makefile
-	$(RASM86) $<
-
-%.obj: %.c Makefile $(wildcard *.h)
-	$(DRC86) -o$@ $<
+check: all
+	cmdinfo dredix.cmd
 
 clean:
-	$(RM) *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn ccpmtest.img *.log
-	$(RM) *.loc *.mp? *.lnk *.map
-	$(RM) dredix.inp
-
-# Structural validation; byte comparisons or runtime checks are separate where available.
-check: all
-	@set -e; for file in $(TOOLS); do $(CMDINFO) $$file; done
+	$(RM) $(OBJECTS) dredix.cmd

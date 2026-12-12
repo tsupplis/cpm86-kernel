@@ -150,6 +150,7 @@ BYTE name[];
 	strcpy(b->bfile, name);
 	b->blast = 1;
 	b->bmod = FALSE;
+	b->partial = FALSE;
 }
 
 
