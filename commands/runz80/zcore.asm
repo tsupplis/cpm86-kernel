@@ -171,19 +171,7 @@ pairptr:
         ret
 pairtab dw      zc,ze,zl,zsp
 
-; Source register in opcode bits 0..2; destination in bits 3..5.
-source8:
-        mov     bl,dl
-        and     bx,7
-        cmp     bl,6
-        je      read_indirect
-        call    regptr
-        mov     al,[bx]
-        ret
-read_indirect:
-        call    indirect
-        mov     al,es:[bx]
-        ret
+; The ED input group still encodes its destination in bits 3..5.
 destnum:
         mov     bl,dl
         shr     bl,1
@@ -192,62 +180,141 @@ destnum:
         and     bx,7
         ret
 
-ld_reg:
-        mov     al,dl
-        and     al,7
-        cmp     al,6
-        je      ld_from_mem
-        call    destnum
-        cmp     bl,6
-        je      ld_to_mem
-        call    source8
-        call    destnum
-        call    regptr
-        mov     [bx],al
+; The base table decodes both operands. Expand these short paths here to
+; avoid calls to the register decoder in the interpreter's inner loop.
+; DI selects HL, IX or IY. A register-only H/L operand follows that choice.
+; Self-loads go straight to boundary. Fetch has already advanced PC and R.
+copyreg macro entry,dst,src
+entry:
+        mov     al,src
+        mov     dst,al
         jmp     boundary
-ld_from_mem:
-        call    read_indirect
-        mov     di,offset zl    ; LD H/L,(IX+d) uses real H/L
-        call    destnum
-        call    regptr
-        mov     [bx],al
-        jmp     boundary
-ld_to_mem:
+        endm
+
+        copyreg ld_b_c,zb,zc
+        copyreg ld_b_d,zb,zd
+        copyreg ld_b_e,zb,ze
+        copyreg ld_b_h,zb,[di+1]
+        copyreg ld_b_l,zb,[di]
+        copyreg ld_b_a,zb,za
+
+        copyreg ld_c_b,zc,zb
+        copyreg ld_c_d,zc,zd
+        copyreg ld_c_e,zc,ze
+        copyreg ld_c_h,zc,[di+1]
+        copyreg ld_c_l,zc,[di]
+        copyreg ld_c_a,zc,za
+
+        copyreg ld_d_b,zd,zb
+        copyreg ld_d_c,zd,zc
+        copyreg ld_d_e,zd,ze
+        copyreg ld_d_h,zd,[di+1]
+        copyreg ld_d_l,zd,[di]
+        copyreg ld_d_a,zd,za
+
+        copyreg ld_e_b,ze,zb
+        copyreg ld_e_c,ze,zc
+        copyreg ld_e_d,ze,zd
+        copyreg ld_e_h,ze,[di+1]
+        copyreg ld_e_l,ze,[di]
+        copyreg ld_e_a,ze,za
+
+        copyreg ld_h_b,[di+1],zb
+        copyreg ld_h_c,[di+1],zc
+        copyreg ld_h_d,[di+1],zd
+        copyreg ld_h_e,[di+1],ze
+        copyreg ld_h_l,[di+1],[di]
+        copyreg ld_h_a,[di+1],za
+
+        copyreg ld_l_b,[di],zb
+        copyreg ld_l_c,[di],zc
+        copyreg ld_l_d,[di],zd
+        copyreg ld_l_e,[di],ze
+        copyreg ld_l_h,[di],[di+1]
+        copyreg ld_l_a,[di],za
+
+        copyreg ld_a_b,za,zb
+        copyreg ld_a_c,za,zc
+        copyreg ld_a_d,za,zd
+        copyreg ld_a_e,za,ze
+        copyreg ld_a_h,za,[di+1]
+        copyreg ld_a_l,za,[di]
+
+; In indexed memory transfers, H and L still refer to the real HL pair.
+; Resolve the address first because indirect uses AX for the displacement.
+loadmem macro entry,dst
+entry:
         call    indirect
-        mov     cx,bx
-        mov     di,offset zl    ; LD (IX+d),H/L uses real H/L
-        call    source8
-        mov     bx,cx
+        mov     al,es:[bx]
+        mov     dst,al
+        jmp     boundary
+        endm
+
+savemem macro entry,src
+entry:
+        call    indirect
+        mov     al,src
         mov     es:[bx],al
         jmp     boundary
-ld_imm8:
-        call    destnum
-        cmp     bl,6
-        je      imm_to_mem
-        call    regptr
+        endm
+
+        loadmem ld_b_mem,zb
+        savemem ld_mem_b,zb
+        loadmem ld_c_mem,zc
+        savemem ld_mem_c,zc
+        loadmem ld_d_mem,zd
+        savemem ld_mem_d,zd
+        loadmem ld_e_mem,ze
+        savemem ld_mem_e,ze
+        loadmem ld_h_mem,zh
+        savemem ld_mem_h,zh
+        loadmem ld_l_mem,zl
+        savemem ld_mem_l,zl
+        loadmem ld_a_mem,za
+        savemem ld_mem_a,za
+
+; Immediate bytes and register pairs have fixed destinations too.
+loadimm macro entry,dst
+entry:
         mov     al,es:[si]
         inc     si
-        mov     [bx],al
+        mov     dst,al
         jmp     boundary
+        endm
+
+        loadimm ld_b_imm,zb
+        loadimm ld_c_imm,zc
+        loadimm ld_d_imm,zd
+        loadimm ld_e_imm,ze
+        loadimm ld_h_imm,[di+1]
+        loadimm ld_l_imm,[di]
+        loadimm ld_a_imm,za
+
 imm_to_mem:
         call    indirect        ; displacement precedes the immediate byte
         mov     al,es:[si]
         inc     si
         mov     es:[bx],al
         jmp     boundary
-ld_pair:
-        call    pairptr
+; fetch16 preserves 16-bit guest address wrap. Pair INC and DEC leave
+; the Z80 flags alone, including when DI selects an index register.
+pair_ops macro loadname,incname,decname,pair
+loadname:
         call    fetch16
-        mov     [bx],ax
+        mov     word ptr pair,ax
         jmp     boundary
-inc_pair:
-        call    pairptr
-        inc     word ptr [bx]
+incname:
+        inc     word ptr pair
         jmp     boundary
-dec_pair:
-        call    pairptr
-        dec     word ptr [bx]
+decname:
+        dec     word ptr pair
         jmp     boundary
+        endm
+
+        pair_ops ld_bc_imm,inc_bc,dec_bc,zc
+        pair_ops ld_de_imm,inc_de,dec_de,ze
+        pair_ops ld_hl_imm,inc_hl,dec_hl,[di]
+        pair_ops ld_sp_imm,inc_sp,dec_sp,zsp
 
 ; Arithmetic flags: LAHF provides S,Z,H,C. Capture overflow before masking,
 ; then supply Z80 N and the undocumented bits 3/5. DH supplies N, CH
@@ -275,44 +342,125 @@ logic_flags:
         mov     zf8,ah
         ret
 
-; These opcodes identify both operands directly in the dispatch table.
+; Each ALU entry selects the operand and operation at assembly time.
+; CL holds the operand and AL the accumulator. The operation sets DH
+; before flag capture, including the subtraction bit for CP and SBC.
+alu_reg macro entry,src,operation
+entry:
+        mov     cl,src
+        mov     al,za
+        jmp     operation
+        endm
+
+alu_mem macro entry,operation
+entry:
+        call    indirect
+        mov     cl,es:[bx]
+        mov     al,za
+        jmp     operation
+        endm
+
+alu_imm macro entry,operation
+entry:
+        mov     cl,es:[si]
+        inc     si
+        mov     al,za
+        jmp     operation
+        endm
+
+        alu_reg add_b,zb,op_add
+        alu_reg add_c,zc,op_add
+        alu_reg add_d,zd,op_add
+        alu_reg add_e,ze,op_add
+        alu_reg add_h,[di+1],op_add
+        alu_reg add_l,[di],op_add
+        alu_mem add_mem,op_add
+        alu_reg add_a,za,op_add
+        alu_imm add_imm,op_add
+
+        alu_reg adc_b,zb,op_adc
+        alu_reg adc_c,zc,op_adc
+        alu_reg adc_d,zd,op_adc
+        alu_reg adc_e,ze,op_adc
+        alu_reg adc_h,[di+1],op_adc
+        alu_reg adc_l,[di],op_adc
+        alu_mem adc_mem,op_adc
+        alu_reg adc_a,za,op_adc
+        alu_imm adc_imm,op_adc
+
+        alu_reg sub_b,zb,op_sub
+        alu_reg sub_c,zc,op_sub
+        alu_reg sub_d,zd,op_sub
+        alu_reg sub_e,ze,op_sub
+        alu_reg sub_h,[di+1],op_sub
+        alu_reg sub_l,[di],op_sub
+        alu_mem sub_mem,op_sub
+        alu_reg sub_a,za,op_sub
+        alu_imm sub_imm,op_sub
+
+        alu_reg sbc_b,zb,op_sbc
+        alu_reg sbc_c,zc,op_sbc
+        alu_reg sbc_d,zd,op_sbc
+        alu_reg sbc_e,ze,op_sbc
+        alu_reg sbc_h,[di+1],op_sbc
+        alu_reg sbc_l,[di],op_sbc
+        alu_mem sbc_mem,op_sbc
+        alu_reg sbc_a,za,op_sbc
+        alu_imm sbc_imm,op_sbc
+
+        alu_reg and_b,zb,op_and
+        alu_reg and_c,zc,op_and
+        alu_reg and_d,zd,op_and
+        alu_reg and_e,ze,op_and
+        alu_reg and_h,[di+1],op_and
+        alu_reg and_l,[di],op_and
+        alu_mem and_mem,op_and
+        alu_reg and_a,za,op_and
+        alu_imm and_imm,op_and
+
+        alu_reg xor_b,zb,op_xor
+        alu_reg xor_c,zc,op_xor
+        alu_reg xor_d,zd,op_xor
+        alu_reg xor_e,ze,op_xor
+        alu_reg xor_h,[di+1],op_xor
+        alu_reg xor_l,[di],op_xor
+        alu_mem xor_mem,op_xor
+        alu_reg xor_a,za,op_xor
+        alu_imm xor_imm,op_xor
+
+        alu_reg or_b,zb,op_or
+        alu_reg or_c,zc,op_or
+        alu_reg or_d,zd,op_or
+        alu_reg or_e,ze,op_or
+        alu_reg or_h,[di+1],op_or
+        alu_reg or_l,[di],op_or
+        alu_mem or_mem,op_or
+        alu_imm or_imm,op_or
+
+        alu_reg cp_b,zb,op_cp
+        alu_reg cp_c,zc,op_cp
+        alu_reg cp_d,zd,op_cp
+        alu_reg cp_e,ze,op_cp
+        alu_reg cp_h,[di+1],op_cp
+        alu_reg cp_l,[di],op_cp
+        alu_mem cp_mem,op_cp
+        alu_reg cp_a,za,op_cp
+        alu_imm cp_imm,op_cp
+
+; OR A only refreshes flags.
 or_a:
         mov     al,za
         xor     dh,dh
         call    logic_flags
         jmp     boundary
-cp_imm:
-        mov     cl,es:[si]
-        inc     si
-        mov     al,za
-        jmp     op_cp
-load_a_mem:
-        call    indirect        ; (HL) or the signed IX/IY displacement
-        mov     al,es:[bx]
-        mov     za,al
-        jmp     boundary
-alu_reg:
-        call    source8
-        jmp     alu_select
-alu_imm:
-        mov     al,es:[si]
-        inc     si
-alu_select:
-        mov     cl,al
-        mov     al,za
-        mov     bl,dl
-        and     bx,38h
-        shr     bx,1
-        shr     bx,1
-        xor     dh,dh
-        jmp     word ptr alutab[bx]
-alutab  dw      op_add,op_adc,op_sub,op_sbc,op_and,op_xor,op_or,op_cp
 op_adc:
+        xor     dh,dh
         mov     ah,zf8
         shr     ah,1
         adc     al,cl
         jmp     arith_save
 op_add:
+        xor     dh,dh
         add     al,cl
 arith_save:
         mov     ch,al
@@ -340,24 +488,35 @@ op_and:
         mov     dh,10h
         jmp     logic_save
 op_xor:
+        xor     dh,dh
         xor     al,cl
         jmp     logic_save
 op_or:
+        xor     dh,dh
         or      al,cl
 logic_save:
         mov     za,al
         call    logic_flags
         jmp     boundary
 
-incdec:
-        call    destnum
-        cmp     bl,6
-        je      incdec_mem
-        call    regptr
-        mov     al,[bx]
+; INC and DEC on the same register share a handler. Bit 0 of DL selects
+; the operation in incdec_flags, which preserves the guest carry bit.
+stepreg macro entry,dst
+entry:
+        mov     al,dst
         call    incdec_flags
-        mov     [bx],al
+        mov     dst,al
         jmp     boundary
+        endm
+
+        stepreg incdec_b,zb
+        stepreg incdec_c,zc
+        stepreg incdec_d,zd
+        stepreg incdec_e,ze
+        stepreg incdec_h,[di+1]
+        stepreg incdec_l,[di]
+        stepreg incdec_a,za
+
 incdec_mem:
         call    indirect
         mov     al,es:[bx]
@@ -380,31 +539,72 @@ incdec_save:
         mov     ch,al
         jmp     arith_flags
 
-; TEST returns ZF clear when the encoded condition is true.
-condition:
-        call    destnum
-        mov     al,bl
-        shr     bx,1
-        mov     ah,condmask[bx]
-        test    zf8,ah
-        jz      cond_clear
-        and     al,1
-        ret
-cond_clear:
-        xor     al,1
-        and     al,1
-        ret
-condmask db     40h,1,4,80h
-jp_cond:
+; JP and CALL always consume the target and latch it in WZ, even on a
+; failed condition. RET reads the guest stack only when its test succeeds.
+; Each test branches on the selected bit of F. Keep the shared targets
+; within short-branch range of all eight tests.
+jumpif  macro entry,mask,taken,target
+entry:
         call    fetch16
         mov     zwz,ax
-        push    ax
-        call    condition
-        pop     ax
-        jz      jp_skip
-        mov     si,ax
-jp_skip:
+        test    zf8,mask
+        taken   target
         jmp     boundary
+        endm
+
+retif   macro entry,mask,taken
+entry:
+        test    zf8,mask
+        taken   ret_guest
+        jmp     boundary
+        endm
+
+        jumpif  jp_nz,40h,jz,jp_taken
+        jumpif  jp_z,40h,jnz,jp_taken
+        jumpif  jp_nc,1,jz,jp_taken
+        jumpif  jp_c,1,jnz,jp_taken
+
+jp_taken:
+        mov     si,ax
+        jmp     boundary
+
+        jumpif  jp_po,4,jz,jp_taken
+        jumpif  jp_pe,4,jnz,jp_taken
+        jumpif  jp_p,80h,jz,jp_taken
+        jumpif  jp_m,80h,jnz,jp_taken
+
+        jumpif  call_nz,40h,jz,call_taken
+        jumpif  call_z,40h,jnz,call_taken
+        jumpif  call_nc,1,jz,call_taken
+        jumpif  call_c,1,jnz,call_taken
+
+call_abs:
+        call    fetch16
+call_ax:
+        mov     zwz,ax
+call_taken:
+        xchg    ax,si           ; branch to the target and push the return PC
+        jmp     push_word
+
+        jumpif  call_po,4,jz,call_taken
+        jumpif  call_pe,4,jnz,call_taken
+        jumpif  call_p,80h,jz,call_taken
+        jumpif  call_m,80h,jnz,call_taken
+
+        retif   ret_nz,40h,jz
+        retif   ret_z,40h,jnz
+        retif   ret_nc,1,jz
+        retif   ret_c,1,jnz
+
+ret_guest:
+        call    pop16
+        jmp     jump_ax
+
+        retif   ret_po,4,jz
+        retif   ret_pe,4,jnz
+        retif   ret_p,80h,jz
+        retif   ret_m,80h,jnz
+
 jp_abs:
         call    fetch16
 jump_ax:
@@ -416,39 +616,12 @@ jp_pair:
         cmp     di,offset zl
         je      jp_skip
         mov     zwz,si
+jp_skip:
         jmp     boundary
-call_cond:
-        call    fetch16
-        mov     zwz,ax
-        push    ax
-        call    condition
-        pop     ax
-        jz      jp_skip
-        jmp     call_ax
-call_abs:
-        call    fetch16
-call_ax:
-        mov     zwz,ax
-        xchg    ax,si           ; branch to the target and push the return PC
-        jmp     push_word
 restart:
         mov     al,dl
         and     ax,38h
         jmp     call_ax
-ret_z:
-        test    zf8,40h
-        jnz     ret_guest
-        jmp     boundary
-ret_nc:
-        test    zf8,1
-        jz      ret_guest
-        jmp     boundary
-ret_cond:
-        call    condition
-        jz      jp_skip
-ret_guest:
-        call    pop16
-        jmp     jump_ax
 jr_nz:
         test    zf8,40h
         jz      jr_take
@@ -513,13 +686,6 @@ pop_word:
         call    pop16
         mov     [di],ax
         jmp     boundary
-inc_hl:
-        inc     word ptr [di]
-        jmp     boundary
-dec_hl:
-        dec     word ptr [di]
-        jmp     boundary
-
 ; Absolute and indirect loads. WZ follows the Z80's address latch.
 store_a_bc:
         mov     bx,word ptr zc
@@ -1173,70 +1339,70 @@ io_done:
 
 ; Opcode ranges are shown in hexadecimal, four entries per row.
 optable equ this word
-        dw      boundary,ld_pair,store_a_bc,inc_pair    ; 00-03
-        dw      incdec,incdec,ld_imm8,rotate_a    ; 04-07
-        dw      exchange_af,add_pair,load_a_bc,dec_pair    ; 08-0B
-        dw      incdec,incdec,ld_imm8,rotate_a    ; 0C-0F
-        dw      djnz_guest,ld_pair,store_a_de,inc_pair    ; 10-13
-        dw      incdec,incdec,ld_imm8,rotate_a    ; 14-17
-        dw      jr_abs,add_pair,load_a_de,dec_pair    ; 18-1B
-        dw      incdec,incdec,ld_imm8,rotate_a    ; 1C-1F
-        dw      jr_nz,ld_pair,store_hl_abs,inc_hl    ; 20-23
-        dw      incdec,incdec,ld_imm8,daa_guest    ; 24-27
+        dw      boundary,ld_bc_imm,store_a_bc,inc_bc    ; 00-03
+        dw      incdec_b,incdec_b,ld_b_imm,rotate_a    ; 04-07
+        dw      exchange_af,add_pair,load_a_bc,dec_bc    ; 08-0B
+        dw      incdec_c,incdec_c,ld_c_imm,rotate_a    ; 0C-0F
+        dw      djnz_guest,ld_de_imm,store_a_de,inc_de    ; 10-13
+        dw      incdec_d,incdec_d,ld_d_imm,rotate_a    ; 14-17
+        dw      jr_abs,add_pair,load_a_de,dec_de    ; 18-1B
+        dw      incdec_e,incdec_e,ld_e_imm,rotate_a    ; 1C-1F
+        dw      jr_nz,ld_hl_imm,store_hl_abs,inc_hl    ; 20-23
+        dw      incdec_h,incdec_h,ld_h_imm,daa_guest    ; 24-27
         dw      jr_z,add_pair,load_hl_abs,dec_hl    ; 28-2B
-        dw      incdec,incdec,ld_imm8,complement    ; 2C-2F
-        dw      jr_nc,ld_pair,store_a_abs,inc_pair    ; 30-33
-        dw      incdec,incdec,ld_imm8,scf_guest    ; 34-37
-        dw      jr_c,add_pair,load_a_abs,dec_pair    ; 38-3B
-        dw      incdec,incdec,ld_imm8,ccf_guest    ; 3C-3F
-        dw      ld_reg,ld_reg,ld_reg,ld_reg    ; 40-43
-        dw      ld_reg,ld_reg,ld_reg,ld_reg    ; 44-47
-        dw      ld_reg,ld_reg,ld_reg,ld_reg    ; 48-4B
-        dw      ld_reg,ld_reg,ld_reg,ld_reg    ; 4C-4F
-        dw      ld_reg,ld_reg,ld_reg,ld_reg    ; 50-53
-        dw      ld_reg,ld_reg,ld_reg,ld_reg    ; 54-57
-        dw      ld_reg,ld_reg,ld_reg,ld_reg    ; 58-5B
-        dw      ld_reg,ld_reg,ld_reg,ld_reg    ; 5C-5F
-        dw      ld_reg,ld_reg,ld_reg,ld_reg    ; 60-63
-        dw      ld_reg,ld_reg,ld_reg,ld_reg    ; 64-67
-        dw      ld_reg,ld_reg,ld_reg,ld_reg    ; 68-6B
-        dw      ld_reg,ld_reg,ld_reg,ld_reg    ; 6C-6F
-        dw      ld_reg,ld_reg,ld_reg,ld_reg    ; 70-73
-        dw      ld_reg,ld_reg,halt_cpu,ld_reg    ; 74-77
-        dw      ld_reg,ld_reg,ld_reg,ld_reg    ; 78-7B
-        dw      ld_reg,ld_reg,load_a_mem,ld_reg    ; 7C-7F
-        dw      alu_reg,alu_reg,alu_reg,alu_reg    ; 80-83
-        dw      alu_reg,alu_reg,alu_reg,alu_reg    ; 84-87
-        dw      alu_reg,alu_reg,alu_reg,alu_reg    ; 88-8B
-        dw      alu_reg,alu_reg,alu_reg,alu_reg    ; 8C-8F
-        dw      alu_reg,alu_reg,alu_reg,alu_reg    ; 90-93
-        dw      alu_reg,alu_reg,alu_reg,alu_reg    ; 94-97
-        dw      alu_reg,alu_reg,alu_reg,alu_reg    ; 98-9B
-        dw      alu_reg,alu_reg,alu_reg,alu_reg    ; 9C-9F
-        dw      alu_reg,alu_reg,alu_reg,alu_reg    ; A0-A3
-        dw      alu_reg,alu_reg,alu_reg,alu_reg    ; A4-A7
-        dw      alu_reg,alu_reg,alu_reg,alu_reg    ; A8-AB
-        dw      alu_reg,alu_reg,alu_reg,alu_reg    ; AC-AF
-        dw      alu_reg,alu_reg,alu_reg,alu_reg    ; B0-B3
-        dw      alu_reg,alu_reg,alu_reg,or_a    ; B4-B7
-        dw      alu_reg,alu_reg,alu_reg,alu_reg    ; B8-BB
-        dw      alu_reg,alu_reg,alu_reg,alu_reg    ; BC-BF
-        dw      ret_cond,pop_bc,jp_cond,jp_abs    ; C0-C3
-        dw      call_cond,push_bc,alu_imm,restart    ; C4-C7
-        dw      ret_z,ret_guest,jp_cond,cb_prefix    ; C8-CB
-        dw      call_cond,call_abs,alu_imm,restart    ; CC-CF
-        dw      ret_nc,pop_de,jp_cond,output_imm    ; D0-D3
-        dw      call_cond,push_de,alu_imm,restart    ; D4-D7
-        dw      ret_cond,exchange_bank,jp_cond,input_imm    ; D8-DB
-        dw      call_cond,use_ix,alu_imm,restart    ; DC-DF
-        dw      ret_cond,pop_word,jp_cond,exchange_stack    ; E0-E3
-        dw      call_cond,push_hl,alu_imm,restart    ; E4-E7
-        dw      ret_cond,jp_pair,jp_cond,exchange_de_hl    ; E8-EB
-        dw      call_cond,ed_prefix,alu_imm,restart    ; EC-EF
-        dw      ret_cond,pop_af,jp_cond,disable_int    ; F0-F3
-        dw      call_cond,push_af,alu_imm,restart    ; F4-F7
-        dw      ret_cond,ld_sp_hl,jp_cond,enable_int    ; F8-FB
-        dw      call_cond,use_iy,cp_imm,restart    ; FC-FF
+        dw      incdec_l,incdec_l,ld_l_imm,complement    ; 2C-2F
+        dw      jr_nc,ld_sp_imm,store_a_abs,inc_sp    ; 30-33
+        dw      incdec_mem,incdec_mem,imm_to_mem,scf_guest    ; 34-37
+        dw      jr_c,add_pair,load_a_abs,dec_sp    ; 38-3B
+        dw      incdec_a,incdec_a,ld_a_imm,ccf_guest    ; 3C-3F
+        dw      boundary,ld_b_c,ld_b_d,ld_b_e    ; 40-43
+        dw      ld_b_h,ld_b_l,ld_b_mem,ld_b_a    ; 44-47
+        dw      ld_c_b,boundary,ld_c_d,ld_c_e    ; 48-4B
+        dw      ld_c_h,ld_c_l,ld_c_mem,ld_c_a    ; 4C-4F
+        dw      ld_d_b,ld_d_c,boundary,ld_d_e    ; 50-53
+        dw      ld_d_h,ld_d_l,ld_d_mem,ld_d_a    ; 54-57
+        dw      ld_e_b,ld_e_c,ld_e_d,boundary    ; 58-5B
+        dw      ld_e_h,ld_e_l,ld_e_mem,ld_e_a    ; 5C-5F
+        dw      ld_h_b,ld_h_c,ld_h_d,ld_h_e    ; 60-63
+        dw      boundary,ld_h_l,ld_h_mem,ld_h_a    ; 64-67
+        dw      ld_l_b,ld_l_c,ld_l_d,ld_l_e    ; 68-6B
+        dw      ld_l_h,boundary,ld_l_mem,ld_l_a    ; 6C-6F
+        dw      ld_mem_b,ld_mem_c,ld_mem_d,ld_mem_e    ; 70-73
+        dw      ld_mem_h,ld_mem_l,halt_cpu,ld_mem_a    ; 74-77
+        dw      ld_a_b,ld_a_c,ld_a_d,ld_a_e    ; 78-7B
+        dw      ld_a_h,ld_a_l,ld_a_mem,boundary    ; 7C-7F
+        dw      add_b,add_c,add_d,add_e    ; 80-83
+        dw      add_h,add_l,add_mem,add_a    ; 84-87
+        dw      adc_b,adc_c,adc_d,adc_e    ; 88-8B
+        dw      adc_h,adc_l,adc_mem,adc_a    ; 8C-8F
+        dw      sub_b,sub_c,sub_d,sub_e    ; 90-93
+        dw      sub_h,sub_l,sub_mem,sub_a    ; 94-97
+        dw      sbc_b,sbc_c,sbc_d,sbc_e    ; 98-9B
+        dw      sbc_h,sbc_l,sbc_mem,sbc_a    ; 9C-9F
+        dw      and_b,and_c,and_d,and_e    ; A0-A3
+        dw      and_h,and_l,and_mem,and_a    ; A4-A7
+        dw      xor_b,xor_c,xor_d,xor_e    ; A8-AB
+        dw      xor_h,xor_l,xor_mem,xor_a    ; AC-AF
+        dw      or_b,or_c,or_d,or_e    ; B0-B3
+        dw      or_h,or_l,or_mem,or_a    ; B4-B7
+        dw      cp_b,cp_c,cp_d,cp_e    ; B8-BB
+        dw      cp_h,cp_l,cp_mem,cp_a    ; BC-BF
+        dw      ret_nz,pop_bc,jp_nz,jp_abs    ; C0-C3
+        dw      call_nz,push_bc,add_imm,restart    ; C4-C7
+        dw      ret_z,ret_guest,jp_z,cb_prefix    ; C8-CB
+        dw      call_z,call_abs,adc_imm,restart    ; CC-CF
+        dw      ret_nc,pop_de,jp_nc,output_imm    ; D0-D3
+        dw      call_nc,push_de,sub_imm,restart    ; D4-D7
+        dw      ret_c,exchange_bank,jp_c,input_imm    ; D8-DB
+        dw      call_c,use_ix,sbc_imm,restart    ; DC-DF
+        dw      ret_po,pop_word,jp_po,exchange_stack    ; E0-E3
+        dw      call_po,push_hl,and_imm,restart    ; E4-E7
+        dw      ret_pe,jp_pair,jp_pe,exchange_de_hl    ; E8-EB
+        dw      call_pe,ed_prefix,xor_imm,restart    ; EC-EF
+        dw      ret_p,pop_af,jp_p,disable_int    ; F0-F3
+        dw      call_p,push_af,or_imm,restart    ; F4-F7
+        dw      ret_m,ld_sp_hl,jp_m,enable_int    ; F8-FB
+        dw      call_m,use_iy,cp_imm,restart    ; FC-FF
 
 ; Opcode ranges are shown in hexadecimal, four entries per row.
 edtable equ this word
