@@ -467,7 +467,7 @@ ed_left:
 	jmp	ed_again
 ed_left_ok:
 	dec	ed_pos[bp]
-	call	ed_moveleft
+	call	ed_prev
 	jmp	ed_read
 ed_right:
 	cmp	bx,ed_pos[bp]
@@ -517,6 +517,13 @@ ed_finish:
 ;-----------------------------------------------------------------------------
 
 ed_step:
+	call	ed_fetch
+	call	ed_echo
+	inc	ed_pos[bp]
+	ret
+
+; Fetch the byte at ed_pos in DL, preserving the line length in BX.
+ed_fetch:
 	push	bx
 	mov	di,ed_buf[bp]
 	mov	bx,ed_pos[bp]
@@ -525,15 +532,27 @@ ed_step:
 	mov	dl,2[di+bx]
 	pop	ds
 	pop	bx
-	call	ed_echo
-	inc	ed_pos[bp]
 	ret
+
+; Only a tab needs the preceding column to determine its width.
+; Measure other bytes at zero, then back up from the cached column.
+ed_prev:
+	call	ed_fetch
+	cmp	dl,tab
+	je	ed_moveleft
+	xor	ax,ax
+	call	ed_measure
+	xchg	ax,cx
+	mov	ax,ed_col[bp]
+	sub	ax,cx
+	jmps	ed_apply
 
 ed_moveleft:
 	mov	cx,ed_pos[bp]
 	call	ed_width
 	mov	cx,ed_col[bp]
 	sub	cx,ax
+ed_apply:
 	mov	ed_col[bp],ax
 	call	ed_backcols
 	add	ax,ed_origin[bp]
