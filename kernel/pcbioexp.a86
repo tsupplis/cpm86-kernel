@@ -1600,7 +1600,7 @@ WRITE_PHYTRK:
 	call	CHK_CACHE
 	jb	WPT_RET
 	call	CALC_PHYBUF
-	call	DMA_2_DBA		; DMA -> disk buffer
+	call	CACHE_WRITE		; Save logical track and copy DMA to the cache
 	mov	byte ptr DSK_DIRTY,0FFh
 	dec	byte ptr WRT_COUNT
 	jnz	WPT_RET
@@ -1671,13 +1671,15 @@ CHK_CACHE_MISS:
 	call	WRSEC			; Flush dirty buffer
 	jb	CHK_CACHE_HIT
 CHK_CACHE_READ:
+	; Ts: No write is pending here. RDSEC may invalidate DSK_LAST on
+	; error, so a later miss must not flush the old data a second time.
+	mov	byte ptr DSK_DIRTY,0
 	call	RDSEC			; Read new track
 	jb	CHK_CACHE_HIT
 	mov	ax,word ptr PHY_TRK
 	mov	word ptr TRK_LAST,ax
 	mov	al,byte ptr DISK
 	mov	byte ptr DSK_LAST,al
-	mov	byte ptr DSK_DIRTY,0
 CHK_CACHE_HIT:
 	ret
 
@@ -1759,7 +1761,7 @@ WRSEC_DONE:
 	int	13h			; PC ROM BIOS Floppy Disk Services
 	pop	ax
 	loop	WRSEC_LOOP		; Loop - Retry
-	call	DISKERROR		; Report it
+	call	WR_ERROR		; Report the cached write, not the next request
 	jz	WRSEC_RETRY		; Try again
 	mov	al,01h			; Error - Exit
 	jc	WRSEC_ERR
@@ -1815,7 +1817,31 @@ RDSEC_ERR:
 RESET_FLOPPY:
 FEAT144_BIOS_RESET:
 	jmp	FD_RESET
-	rs	41			; Preserve SETUP_INTREG at 2D44h.
+
+; Ts: Resident space behind the floppy reset jump. TRK_LAST is a
+; physical cache key. Keep the logical track of the last write for
+; diagnostics, including when another drive causes the flush.
+CACHE_WRITE:
+	push	ax
+	mov	ax,word ptr TRK
+	mov	cs:word ptr WR_TRACK,ax
+	pop	ax
+	jmp	DMA_2_DBA
+
+; Match the DISKERROR stack frame without changing the pending DISK/TRK.
+; AH is the ROM status. The common prompt returns the response in ZF/CF.
+WR_ERROR:
+	push	di
+	push	es
+	push	ax
+	mov	al,byte ptr DSK_LAST
+	add	al,'A'
+	mov	byte ptr EDRIVE,al
+	mov	ax,cs:word ptr WR_TRACK
+	jmp	DSKERR_TRACK
+
+WR_TRACK	dw	0
+	rs	9			; Preserve SETUP_INTREG at 2D44h.
 
 ;----------------------------------------
 
@@ -1931,6 +1957,7 @@ DISKERROR:
 	mov	byte ptr EDRIVE,al	; In error message
 
 	mov	ax,word ptr TRK
+DSKERR_TRACK:
 	mov	di,offset ETRACK	; Make track number
 	push	ds
 	pop	es

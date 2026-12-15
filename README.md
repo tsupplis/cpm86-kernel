@@ -23,7 +23,7 @@ An explicit extension, as in `RUNZ80 NAME.COM`, selects only that file. [RUNZ80]
 | Development tools | DR development chain, DR & Microsoft BASIC, native ASM80/HEXCOM and a separate CP/M-80 tools disk |
 | **Y2K** fixes | Correct year-2000 leap handling, optional BIOS RTC date initialization and a 1980–2079 display window |
 | Usability and bug fixes | [Console output redirection with PUT](#redirection) (EXP only), DREDIX full-screen text editor, command-line editing and recall (EXP only), enhanced SUBMIT, configuration tools, disk maintenance and filesystem checking |
-| Reliability | CP/M-816 loader and memory-failure safeguards (EXP); safer floppy relogin in both PC BIOSes and cross-drive reset protection in EXP; regression-tested disk changes, I/O retries and program recovery, with fixed interfaces preserved |
+| Reliability | Both PC kernels protect replacement floppies across drive resets and check software disk protection on attribute changes. EXP includes CP/M-816 loader safeguards. |
 | Storage | 320K distributions, native **720K/1.2M/1.44M** support in both BIOSes (compatible with 144FEAT2, no need for specific bootloader), and CP/M hard-disk volumes up to **31.5 MiB** (Native Replacement for CVV) |
 
 <p align="center">
@@ -80,7 +80,7 @@ launchers retain `exp` for compatibility.
 
 The bridge reuses the MBC816 implementation through the existing EXP CCP hook.
 It does not change standard `cpm.sys` or the CCP/BDOS sources. Details and
-validation are in [the patch record](patching/pc816.txt).
+validation are in [the patch record](patch.md#cpm-816-configuration).
 
 ### EXP line editing
 
@@ -100,9 +100,10 @@ Intel and V20/V30 CPUs. Standard kernels retain their existing input behaviour.
 | Ctrl-P | Toggle printer echo |
 
 Recall retains up to 127 characters (128 bytes including its length).
-Application Function 10 buffers retain their own limits. Blank/cancelled
-lines preserve recall. The EXP PC BIOS installs the optional [BDOS hooks](api.md#optional-exp-bdos-hooks) at cold start. Other BIOSes can use the original editor and disk-reset paths with the loaded defaults. Non-PC console routing uses the original editor;
-raw input and SUBMIT behaviour are unchanged. See [patch details](patching/lineedit.txt).
+For applications, BDOS Function 10 returns as soon as typing or inserting
+a character fills the buffer. A recalled line remains editable at the limit.
+Blank or cancelled lines preserve recall. The EXP PC BIOS installs the optional [BDOS hooks](api.md#optional-exp-bdos-hooks) at cold start. Other BIOSes can use the original editor and disk-reset paths with the loaded defaults. Non-PC console routing uses the original editor;
+raw input and SUBMIT behaviour are unchanged. See [patch details](patch.md#exp-line-editor).
 
 ### Redirection
 
@@ -119,27 +120,12 @@ Use a fresh filename to start or switch logs. Add `[A]` to append at the first C
 
 ### Kernel patches
 
-Patch history is in `patching/`; addresses and reserved-space use are in [mapping.md](mapping.md). Fixed interfaces and external consumers are listed in [api.md](api.md). Local edits are marked `Ts:`. Public entry points and existing system-data addresses are preserved.
+The [historical archive](patching/) holds the original documents.
+See [patch.md](patch.md) for the complete history, including local kernel
+changes, patching methods and regression results.
 
-#### Patching methods
-
-**Core stability takes priority over new features.** Preserve working behaviour,
-public interfaces and the established kernel layout. Keep extensions isolated
-and changes to the core minimal, explicit and regression-tested.
-
-Existing code/data addresses and external patch signatures must remain fixed.
-A replacement must fit its original instruction space; larger changes use:
-
-| Method | Use and constraints |
-| --- | --- |
-| Reserved patch areas | Small fixes within verified free space. A same-size jump/call redirects execution; existing symbols do not move. |
-| BIOS delegation | Larger extensions appended to the BIOS, reached through fixed-size hooks. Generated symbol bindings expose only the required routines/data to the extension—not the full BDOS namespace or a new public API. |
-
-Delegation must preserve registers, stack and cleanup contracts without
-recursively entering BDOS. Include appended code/data in the resident-memory
-and loader budget, and move dynamic allocation past it. Verify byte changes,
-fixed addresses and module boundaries. The [EXP editor](patching/lineedit.txt)
-uses this method: 1,466 resident bytes, including 128 bytes of recall storage.
+The frozen and maintained BDOS sources include the following historical
+[Digital Research patches for CP/M-86 1.1](patching/patch-drcpm86.txt).
 
 | DR patch | Area | Fix |
 | --- | --- | --- |
@@ -152,23 +138,12 @@ uses this method: 1,466 resident bytes, including 128 bytes of recall storage.
 | 13 | Internal calls (`PATCH13`) | Preserve `AFWFCB` and `FLOMOD` during loads |
 | 15 | Load (`PATCH15`) | Honour absolute data-group bases |
 
-These patches are present in the frozen and maintained BDOS sets. The original PC/XT release lacks patch 15 and places patches 08, 10 and 11 at different addresses. Its free-memory patch at `0A3Ah` is absent here.
+Digital Research also issued patches 03 for GENDEF, 04–05 for ED, 09 for PIP
+and 12 for SUBMIT. Patches 02 (LDCOPY) and 14 (sample BIOS TRACK.A86) are
+outside this kernel.
 
-| Other change | Effect |
-| --- | --- |
-| CCP `DIRPAT` | Two-column `DIR` on screens narrower than 60 columns |
-| CCP submit handling | Use the current drive; prevent key presses from cancelling submit files |
-| Reference IDs | Align OEM, version and serial bytes with the recovered reference |
-| Console abort | Match the XT call order in `CONSTA` |
-| User 0 system files | Remove the erroneous S1 test in `SRDRNZ`; retain instruction offsets with NOPs |
-| PC BIOS | AT interrupt-vector fix, year-2000 fix and 80-column colour fallback |
-| PC BIOS RTC date | Standard and EXP read the initial date via `INT 1Ah/AH=04h` when supported. Stock XT or invalid replies retain the default; time initialization and fixed addresses are unchanged. See [mapping](mapping.md#optional-bios-rtc-date). |
-| [PC BIOS Y2K leap-year patch](patching/y2kleap.txt) | Standard and EXP recognize year 00 as leap (2000); four-byte in-place fix preserves addresses. The existing four-year rule is not Gregorian century handling for 2100. |
-| [PC BIOS displayed century](patching/century.txt) | Display `00–79` as 2000–2079 and `80–99` as 1980–1999. Clock storage and tools are unchanged; all existing addresses are preserved. |
-| [EXP line editor](patching/lineedit.txt) | CCP/M-style editing and 127-character recall; cursor hidden during redraw. BDOS addresses and standard kernel unchanged |
-| Maintained PC hard disks | Support partitions up to 31.5 MiB; see [HDMAINT compatibility notes](commands/hdmaint/README.md) |
-
-Tool patches: 03 GENDEF, 04–05 ED, 09 PIP and 12 SUBMIT. Patches 02 (LDCOPY) and 14 (sample BIOS TRACK.A86) are outside this kernel.
+The reconstructed PC BIOS includes Richard Kanarek’s [AT compatibility patch](patching/at-patch.txt)
+and Kirk Lawrence’s [default century patch](patching/y2k-patch.txt).
 
 ## Tools
 
@@ -247,13 +222,12 @@ DCOPY/DCOMP and DSKMAINT/DFORM support these native formats.
 DSKMAINT selects 1200K with F7; DFORM uses `[1200]`.
 
 On floppy relogin, both BIOSes discard buffered data for that same drive;
-pending writes for other drives are still flushed. In EXP, BDOS 13 and Ctrl-C
-also discard cached floppy data **before** relogin, preventing stale writes
-to a replacement in another drive. Save and close files before removing a
-disk: reset abandons pending floppy writes; it does not flush them.
-The standard kernel still has the cross-drive reset limitation.
-See the [relogin patch](patching/flprelog.txt) and
-[EXP reset patch](patching/expreset.txt) for [issue #17](https://github.com/tsupplis/cpm86-kernel/issues/17).
+pending writes for other drives are still flushed. On both PC kernels,
+BDOS 13 and Ctrl-C discard cached floppy data **before** relogin, preventing
+stale writes to a replacement in another drive. Save and close files before
+removing a disk. Full reset abandons pending floppy writes.
+See [floppy relogin](patch.md#same-drive-floppy-relogin) and
+[disk reset](patch.md#bdos-corrections) for [issue #17](https://github.com/tsupplis/cpm86-kernel/issues/17).
 
 ### Development toolchains
 
@@ -360,7 +334,7 @@ All formats use `os 2.2`. Using `os 3` adds an unwanted CP/M Plus label to the d
 
 ## Playing with CP/M-86
 
-Use [PCE-286](https://github.com/tsupplis/pce-286/) with cpmtools for testing, or try QEMU. Hardware option: [V20 MBC](https://hackaday.io/project/170924-v20-mbc-a-v20-8088-8080-cpu-homebrew-computer) ([shop](https://shop.mcjohn.it/en/diy-kit)).
+Use [PCE-286](https://github.com/tsupplis/pce-286/) with cpmtools for testing. Hardware option: [V20 MBC](https://hackaday.io/project/170924-v20-mbc-a-v20-8088-8080-cpu-homebrew-computer) ([shop](https://shop.mcjohn.it/en/diy-kit)).
 
 <p align="center">
 <img src="./images/v20mbc.png" alt="V20 MBC" width="48%">

@@ -121,6 +121,7 @@ class Guest:
 
 
 CASES = {
+    'accepted-read': (10, 320), 'other-drive-retry': (11, 320),
     'dirty-reset': (1, 320), 'dirty-reset-a': (1, 320), 'dirty-ctrlc-a': (2, 320), 'dirty-drive-reset': (6, 320),
     'dirty-ctrlc': (2, 320), 'dirty-warmboot': (8, 320),
     'no-reset-protect': (7, 320), 'other-drive-flush': (9, 320), 'clean-same': (0, 320),
@@ -138,7 +139,12 @@ def disk_case(variant, case, kernel_path=None):
     (folder/'kernel.sys').write_bytes(kernel)
     drive = 0 if case.endswith('-a') else 1
     cmdfile(folder, ROOT/'tools/recprobe.asm', 'probe', f'-DMODE={mode}', f'-DTARGET={drive+1}')
-    media(folder, 'boot', 320, [(folder/'kernel.sys', 'CPM.SYS'), (folder/'probe.cmd', 'PROBE.CMD')])
+    boot_files = [(folder/'kernel.sys', 'CPM.SYS'), (folder/'probe.cmd', 'PROBE.CMD')]
+    if mode in (10, 11):
+        (folder/'check.dat').write_bytes(b'C'*128 + b'D'*128)
+        boot_files.append((folder/'check.dat', 'CHECK.DAT'))
+    boot = media(folder, 'boot', 320, boot_files)
+    boot_before = boot.read_bytes()
     (folder/'old.dat').write_bytes(b'O'*128)
     (folder/'new.dat').write_bytes(b'N'*128)
     # The guard also detects writes outside the probe's intended file.
@@ -165,19 +171,39 @@ def disk_case(variant, case, kernel_path=None):
         state = g.capture(f'{segment:x}:0', 0x6000)
         result['dirty_before_swap'] = state[names['DSKDIRTY']]
         result['cached_drive'] = state[names['DSKLAST']]
-        assert bool(result['dirty_before_swap']) == (mode in (1, 2, 6, 8, 9)), result
-        if mode != 9:
+        assert bool(result['dirty_before_swap']) == (mode in (1, 2, 6, 8, 9, 10, 11)), result
+        if mode in (10, 11):
+            assert result['cached_drive'] == 1 and state[names['DISK']] == 0, result
+            if mode == 10:
+                g.send('m disk.id 0\nm disk.eject 0')
+            else:
+                g.send('m disk.id 1\nm disk.ro 1')
+        elif mode != 9:
             g.send(f'm disk.id {drive}\nm disk.eject {drive}')
-        if mode not in (4, 9):
-            g.send('m disk.insert new.img')
-        if mode == 5:
-            g.send('m disk.ro 1')
+            if mode != 4:
+                g.send('m disk.insert new.img')
+            if mode == 5:
+                g.send('m disk.ro 1')
         if mode == 2:
             g.send('key +Ctrl c -Ctrl')
             result['screen'] = g.wait('A>', prompt=True)
         else:
             g.send('key Return')
-            if mode in (4, 5):
+            if mode == 10:
+                error = g.wait('Retry, Ignore, Accept?')
+                assert 'DRIVE A:' in error.upper() and 'SECTOR NOT FOUND' in error.upper(), error
+                g.send('key a')
+                g.wait('BADSECTOR' if variant == 'cpmexp' else 'Bad Sector')
+                g.send('key Return')
+                g.wait('FIRST READ RETURNED')
+                state = g.capture(f'{segment:x}:0', 0x6000)
+                result['dirty_after_error'] = state[names['DSKDIRTY']]
+                result['cached_after_error'] = state[names['DSKLAST']]
+                g.send('m disk.id 0\nm disk.insert boot.img\nkey Return')
+            elif mode == 11:
+                result['error_line'] = g.wait('Retry, Ignore, Accept?').splitlines()[-1].strip()
+                g.send('m disk.rw 1\nkey r')
+            elif mode in (4, 5):
                 g.wait('Retry, Ignore, Accept?')
                 if mode == 4:
                     g.send('m disk.insert new.img')
@@ -215,8 +241,8 @@ def disk_case(variant, case, kernel_path=None):
         else:
             assert not changed, 'replacement modified without an authorized file write'
         assert fsck.returncode == 0, result['fsck']
-        if mode == 9:
-            # Relogging A: must preserve and flush pending B: file data.
+        if mode in (9, 10, 11):
+            # A: activity must flush B: without modifying A: itself.
             raw.write_bytes(convert((folder/'old.img').read_bytes(), True))
             for name, expected in [('OUTPUT.DAT', b'X'*128), ('GUARD.DAT', b'G'*8192), ('IDENT.DAT', b'O'*128)]:
                 run(folder, 'cpmcp', '-T', 'raw', '-f', 'cpm86-320', raw.name, '0:'+name, 'old-'+name)
@@ -224,6 +250,14 @@ def disk_case(variant, case, kernel_path=None):
             check = run(folder, 'fsck.cpm', '-n', '-f', 'cpm86-320', raw.name, check=False)
             result['other_drive_fsck_status'] = check.returncode
             assert check.returncode == 0, check.stdout.decode()
+            assert boot.read_bytes() == boot_before, 'A: changed during read/relogin'
+            if mode == 10:
+                assert result['dirty_after_error'] == 0 and result['cached_after_error'] == 255, result
+            elif mode == 11:
+                # 320K B: has one system track, directory, IDENT and 8K GUARD.
+                # OUTPUT starts at byte 16384, logical track 4 (cache key 12).
+                assert re.search(r'DRIVE B:\s+TRACK 4\s+WRITE[- ]PROTECTED',
+                                 result['error_line'], re.I), result['error_line']
 
         result['status'] = 'PASS'
     except Exception as exc:
@@ -389,14 +423,127 @@ def recovery(variant):
     return passed == len(results)
 
 
+def ccp_recovery(variant, cpu):
+    """Check CCP abort, rename and SUBMIT context changes on disposable media."""
+    folder = Path(tempfile.mkdtemp(prefix=variant+'-ccp-'))
+    kernel = ROOT/'kernel'/(variant+'.sys')
+    print(f'RUN {variant}/{cpu} CCP {hashlib.sha256(kernel.read_bytes()).hexdigest()} {folder}', flush=True)
+    (folder/'diskdefs').write_bytes((ROOT/'media/diskdefs').read_bytes())
+    (folder/'check.txt').write_bytes(b'RESUMED ON A\r\n\x1a')
+    (folder/'away.txt').write_bytes(b'RUNNING ON B\r\n\x1a')
+    (folder/'job.sub').write_bytes(b'B:\r\nTYPE MOVED.TXT\r\n\x1a')
+    # B has its own stack. CCP pops the last record first, then A: resumes
+    # the pending TYPE in JOB.SUB. Neither TYPE specifies a drive.
+    stack = b''.join((bytes([len(cmd)])+cmd).ljust(128, b'\0')
+                     for cmd in (b'A:', b'TYPE AWAY.TXT'))
+    (folder/'stack.sub').write_bytes(stack)
+    boot = media(folder, 'boot', 320, [(kernel, 'CPM.SYS'), (folder/'check.txt', 'CHECK.TXT'),
+                                       (ROOT/'commands/submit/submit.cmd', 'SUBMIT.CMD'),
+                                       (folder/'job.sub', 'JOB.SUB')])
+    media(folder, 'old', 320, [(folder/'away.txt', 'AWAY.TXT'), (folder/'stack.sub', '$$$.SUB')])
+    before = convert(boot.read_bytes(), True)
+    suffix = 'exp' if variant == 'cpmexp' else ''
+    ccp = symbols(ROOT/'kernel'/('ccp'+suffix+'.sym'))
+    bdos = symbols(ROOT/'kernel'/('bdos'+suffix+'.sym'))
+    guest = Guest(folder, cpu)
+
+    def lines(screen):
+        return [s.strip() for s in screen.splitlines()[:24] if s.strip()]
+
+    def enter(text):
+        keys = {' ': 'Space', ':': '+Shift Semicolon -Shift', '.': 'Period', '=': 'Equal'}
+        for ch in text:
+            guest.send('key '+keys.get(ch, ch)+'\nc 10000')
+        assert lines(guest.screen())[-1] == 'A>'+text, 'CCP input was not delivered'
+        guest.send('key Return')
+
+    def prompt():
+        deadline = time.monotonic()+12
+        while time.monotonic() < deadline:
+            screen = guest.screen()
+            rows = lines(screen)
+            if rows and rows[-1] == 'A>' and 'Retry, Ignore, Accept?' not in screen:
+                state = guest.capture(f'{segment:x}:0', 0x2500)
+                if (state[ccp['MDSUBE']] == 0 and
+                        int.from_bytes(state[bdos['INPARA']:bdos['INPARA']+2], 'little') == ccp['CMBUFF']):
+                    assert state[ccp['CURDRV']] == state[bdos['CURDSK']] == 0
+                    return rows
+        raise AssertionError('No ready A prompt after command:\n'+screen)
+
+    def restart():
+        # Keep capture filenames unique across boots in the same folder.
+        new = Guest(folder, cpu)
+        new.sequence = guest.sequence
+        return new
+
+    def boot_segment():
+        guest.wait('A>', prompt=True)
+        return int.from_bytes(guest.capture('0:380', 4)[2:], 'little')
+
+    try:
+        segment = boot_segment()
+        prompt()
+        guest.send('m disk.id 1\nm disk.eject 1')
+        for cmd in ('ren =check.txt', 'ren b:=away.txt'):
+            enter(cmd)
+            assert prompt()[-2].endswith('?'), cmd
+            print(f'PASS {variant}/{cpu} {cmd} rejected at A prompt', flush=True)
+
+        enter('b:')
+        assert 'DRIVE B:' in guest.wait('Retry, Ignore, Accept?').upper()
+        guest.send('key +Ctrl c -Ctrl')
+        prompt()
+        # PCE can buffer writes until the image is closed. Check each
+        # persisted image before starting the next case on that same disk.
+        guest.close()
+        assert convert(boot.read_bytes(), True) == before
+        print(f'PASS {variant}/{cpu} single Ctrl-C restores A, disk unchanged', flush=True)
+
+        guest = restart()
+        segment = boot_segment()
+        prompt()
+        enter('ren moved.txt=check.txt')
+        prompt()
+        guest.close()
+        # Keep the original extent, allocation, file contents and all other sectors.
+        expected = bytearray(before)
+        pos = next(i for i in range(4096, 6144, 32) if expected[i:i+12] == b'\0CHECK   TXT')
+        expected[pos+1:pos+12] = b'MOVED   TXT'
+        assert convert(boot.read_bytes(), True) == expected
+        print(f'PASS {variant}/{cpu} rename preserves allocation and contents', flush=True)
+
+        guest = restart()
+        segment = boot_segment()
+        prompt()
+        enter('submit job')
+        rows = prompt()
+        assert rows.count('RUNNING ON B') == rows.count('RESUMED ON A') == 1, rows
+        assert rows.index('RUNNING ON B') < rows.index('RESUMED ON A'), rows
+        print(f'PASS {variant}/{cpu} SUBMIT A to B to A with TYPE on both drives', flush=True)
+    finally:
+        guest.close()
+    for image in folder.glob('*.img'):
+        image.unlink()
+
+
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--variant', choices=['cpm', 'cpmexp', 'cpmorg'], default='cpm')
     p.add_argument('--case', choices=list(CASES)+['all'], default='all')
     p.add_argument('--skip', action='append', default=[])
-    p.add_argument('--recovery', action='store_true')
+    modes = p.add_mutually_exclusive_group()
+    modes.add_argument('--recovery', action='store_true')
+    modes.add_argument('--ccp', action='store_true', help='Drive abort, REN and SUBMIT checks on maintained kernels')
     p.add_argument('--kernel', type=Path, help='Snapshot kernel for before/after disk tests')
     args = p.parse_args()
+    if args.ccp:
+        if not __debug__:
+            p.error('--ccp requires Python assertions enabled')
+        if args.variant == 'cpmorg' or args.kernel or args.case != 'all' or args.skip:
+            p.error('--ccp uses the current cpm or cpmexp build and runs the full CCP sequence')
+        for cpu in (('8088', 'v20') if args.variant == 'cpmexp' else ('8088',)):
+            ccp_recovery(args.variant, cpu)
+        sys.exit(0)
     if args.recovery:
         sys.exit(not recovery(args.variant))
     results = [disk_case(args.variant, case, args.kernel) for case in (CASES if args.case == 'all' else [args.case]) if case not in args.skip]

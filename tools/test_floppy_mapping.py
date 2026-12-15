@@ -119,19 +119,20 @@ failed:
             machine.run('FD_FLUSH', setup, checks,
                         patches={'WRSEC': 'inc word [7000h]\n'+('stc' if error else 'clc')+'\nret'})
         print(f'PASS: {variant}: 4 relogin cache cases (same drive, other floppy, hard disk, flush error)')
-        if variant == 'pcbioexp':
-            # Execute BDOS 13 through its real BIOS reset gateway. Stop at
-            # relogin to observe cache state before any disk can be accessed.
-            bdos = symbols(ROOT / 'kernel' / 'bdosexp.sym')
-            combined = bytearray(image)
-            for (_, address), byte in image_map(ROOT / 'kernel' / 'bdosexp.h86').items():
-                combined[address] = byte
-            reset = Machine(combined, combined, {**machine.names, **bdos})
-            for cached, hard, dirty in [(0, 0, 255), (1, 0, 255),
-                                         (0, 0, 0), (1, 0, 0),
-                                         (2, 128, 255), (3, 128, 0),
-                                         (4, 0, 255), (255, 0, 0)]:
-                discard = cached < 4 and not hard
+        # Execute BDOS 13 through the installed PC hook and the default
+        # return stub used by a BIOS without a physical floppy cache.
+        module = 'bdosexp' if variant == 'pcbioexp' else 'bdos'
+        bdos = symbols(ROOT / 'kernel' / (module + '.sym'))
+        combined = bytearray(image)
+        for (_, address), byte in image_map(ROOT / 'kernel' / (module + '.h86')).items():
+            combined[address] = byte
+        assert at('RSTVEC') == bdos['RSTVEC']
+        reset = Machine(combined, combined, {**machine.names, **bdos})
+        cases = [(0, 0, 255), (1, 0, 255), (0, 0, 0), (1, 0, 0),
+                 (2, 128, 255), (3, 128, 0), (4, 0, 255), (255, 0, 0)]
+        for install in (True, False):
+            for cached, hard, dirty in (cases if install else [(1, 0, 255)]):
+                discard = install and cached < 4 and not hard
                 setup = f'''mov byte [{at('DSK_LAST')}],{cached}
  mov byte [{at('DSK_DIRTY')}],{dirty}
  mov word [{at('DRVTYPE')}],0
@@ -142,7 +143,6 @@ failed:
  mov byte [{bdos['CURDSK']}],1
  mov word [7000h],0
  mov dx,1234h
- mov si,5678h
  mov di,9abch
  mov bp,0def0h
 '''
@@ -166,7 +166,7 @@ failed:
  jne failed
  cmp byte [{bdos['CURDSK']}],0
  jne failed
- cmp bx,0
+ cmp bx,{0 if module == 'bdosexp' else '0abcdh'}
  jne failed
  cmp dx,1234h
  jne failed
@@ -177,10 +177,12 @@ failed:
  cmp bp,0def0h
  jne failed
 '''
+                # Standard INITHOOK also supplies the sign-on address in SI.
+                init = f'call {at("INITHOOK")}\n' if install else ''
                 reset.run('MRSDSY', setup, checks,
-                          bridge=f'call {at("INITHOOK")}\ncall {bdos["MRSDSY"]}\nretf',
+                          bridge=init + f'mov si,5678h\nmov bx,0abcdh\ncall {bdos["MRSDSY"]}\nretf',
                           patches={bdos['SELDSK']: select})
-            print('PASS: EXP: 8 full-reset cases before relogin (floppy, hard disk, memory disk, invalid cache)')
+        print(f'PASS: {variant}: 8 full-reset cases before relogin and 1 default-hook case')
         print(f'PASS: {variant}: {records} record/cache/CHS mappings across five formats')
     print('PASS: 10 format checks, 0 failures')
 

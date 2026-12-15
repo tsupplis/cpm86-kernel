@@ -26,7 +26,8 @@ of each filename identifies its role.
 | --- | --- |
 | `test_kernel_baseline.py`, `kernel-baseline.json`, `test_kernel_guards.py` | `make check`: frozen references, byte-drift guards and guard self-tests |
 | `../commands/helphlp/test/test_help_style.py` | The HELP build checks source formatting before indexing |
-| `test_recovery.py` | Manual guest media and termination recovery with recprobe.asm and recstate.asm |
+| `test_recovery.py` | Manual guest media and termination recovery with recprobe.asm and recstate.asm. Use `--ccp --variant cpm` or `--ccp --variant cpmexp` for drive abort, REN, TYPE and SUBMIT stack switching |
+| `test_bdos.py` | `make check` executes both BDOS dispatchers for memory allocation, partial and out-of-order free, nested exit, failed cleanup and disk protection on attribute changes |
 | `test_exp_loader_errors.py` | `make check` exercises the EXP loader with injected BDOS errors |
 | `test_asm_reconstruction.py` | `make check-reconstruction` exercises reconstruction in disposable copies |
 | `test_bios_layout.py` | `make check`: preserved BIOS sites, native hooks and module boundaries |

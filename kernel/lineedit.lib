@@ -361,17 +361,20 @@ ed_put:
 	inc	ed_pos[bp]
 	cmp	bx,ed_pos[bp]
 	je	ed_append
-	jmp	ed_changed
+	jmp	ed_middle
 ed_append:
 ; Appending is the common case: no whole-line repaint is needed.
 	call	ed_echo
 	mov	ax,ed_col[bp]
 	mov	ed_end[bp],ax
+	jmps	ed_stored
+ed_middle:
+	call	ed_redraw
+ed_stored:
+	; Check capacity only after storing a byte. Recall and other redraws
+	; remain editable. The console adapters preserve the caller's ES.
 	mov	di,ed_buf[bp]
-	push	ds
-	mov	ds,le_segment
-	cmp	bl,[di]
-	pop	ds
+	cmp	bl,es:[di]
 	jb	ed_again
 	; The CCP reads into its resident buffer in the kernel data segment.
 	; Applications retain function 10 completion on the last byte.

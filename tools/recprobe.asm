@@ -2,11 +2,21 @@
 ; MODE: 0 clean/reset, 1 dirty/reset, 2 dirty/Ctrl-C, 3 clean/no reset,
 ;       4 removal/read retry, 5 protected/write retry, 6 dirty/reset drive,
 ;       7 changed-directory/no-reset write, 8 dirty/warm boot,
-;       9 dirty B: followed by relogin of A: without changing media.
-; A: stays mounted; all probe file operations target B:. No kernel patches.
+;       9 dirty B: followed by relogin of A: without changing media,
+;       10 dirty B: followed by an accepted A: read error and another read,
+;       11 dirty B: followed by a read of A: while B: is write-protected.
+; The host controls the two disposable disks. No kernel patches.
 %ifndef TARGET
 %define TARGET 2
 %endif
+%macro waitkey 0
+%%poll:
+ mov dl,255
+ mov cl,6
+ int 224
+ or al,al
+ jz %%poll
+%endmacro
 bits 16
 cpu 8086
 org 0
@@ -19,6 +29,14 @@ org 0
  mov dx,buffer
  mov cl,26
  int 224
+%if MODE = 10 || MODE = 11
+ ; Open before writing B: so the next access to A: is a data read.
+ mov dx,input
+ mov cl,15
+ int 224
+ cmp al,255
+ je failed
+%endif
  mov dx,source
  mov cl,15
  int 224
@@ -34,7 +52,7 @@ org 0
  mov dx,source
  mov cl,16
  int 224
-%if MODE = 1 || MODE = 2 || MODE = 6 || MODE = 8 || MODE = 9
+%if MODE = 1 || MODE = 2 || MODE = 6 || MODE = 8 || MODE = 9 || MODE = 10 || MODE = 11
  mov dx,target
  mov cl,22
  int 224
@@ -63,12 +81,30 @@ org 0
  jmp failed
 %else
  ; Direct input gives the host a readiness barrier without reading a disk.
-waitkey:
- mov dl,255
- mov cl,6
+ waitkey
+%if MODE = 10 || MODE = 11
+ mov dx,input
+ mov cl,20
+ int 224
+%if MODE = 11
+ or al,al
+ jnz failed
+ cmp byte [buffer],'C'
+ jne failed
+%else
+ mov dx,resume
+ mov cl,9
+ int 224
+ waitkey
+%endif
+ mov dx,input
+ mov cl,20
  int 224
  or al,al
- jz waitkey
+ jnz failed
+ cmp byte [buffer],'D'
+ jne failed
+%endif
 %endif
 %if MODE = 9
  mov dx,1
@@ -77,6 +113,8 @@ waitkey:
  xor dx,dx
  mov cl,14
  int 224
+%endif
+%if MODE = 9 || MODE = 10 || MODE = 11
  mov dx,target
  mov cl,16
  int 224
@@ -163,6 +201,13 @@ failed:
  xor dx,dx
  xor cx,cx
  int 224
+%if MODE = 10 || MODE = 11
+input db 1,'CHECK   DAT'
+ times 24 db 0
+%if MODE = 10
+resume db 'FIRST READ RETURNED',13,10,'$'
+%endif
+%endif
 source db TARGET,'IDENT   DAT'
  times 24 db 0
 target db TARGET,'OUTPUT  DAT'

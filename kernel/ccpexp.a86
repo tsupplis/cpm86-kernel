@@ -1023,11 +1023,18 @@ ERASEN:
 ; Type:type out file
 
 TYPEOT:
-	mov	CMBUFF+1,0		; clear command length
-	call	GTFNAM			; get file name
-	jnz	TYPERR			; cannot have wild card
+	call	GETONE
+	jmps	TYPEGO
+
+; Ts: TYPE and REN require a nonblank name without wildcards. The
+; entry at GETONE clears the command count before parsing either.
+CHKONE:
+	call	GTFNAM
+	jnz	TYPERR
 	cmp	WKFCB+1,' '
-	jz	TYPERR			; NO file name
+	jz	TYPERR
+	ret
+TYPEGO:
 	call	SLTGDR			; to target drive
 	call	OPENW			; open
 	jz	ERASNF			; not found
@@ -1070,15 +1077,18 @@ TYPERR:				; error
 ; REN:rename file
 
 RENAMP:
-	mov	CMBUFF+1,0		; clear command count
-	call	GTFNAM			; get new file name
-	jnz	TYPERR			; cannot have wild card
+	call	GETONE			; validate before switching drive or searching
 	mov	al,TDRVNU
 	push	ax			; save drive
 	call	SLTGDR			; to target drive
 	call	SEARCW			; search
 	jz	RENAMS			; not found OK
 	jmps	RENADP			; duplicate file error
+
+; Ts: Reuse the eight bytes freed by sharing the TYPE checks.
+GETONE:
+	mov	CMBUFF+1,0
+	jmps	CHKONE
 
 RENAMS:
 	mov	si,offset WKFCB
@@ -1181,14 +1191,19 @@ TRCDSL:
 	mov	al,TDRVNU		; change drive
 	or	al,al
 	jz	TRCDSE			; NO drive specification
-	dec	al
-	mov	CURDRV,al		; set as current drive
+	; Ts: AL is nonzero, so DEC AX leaves AH unchanged. Save the
+	; candidate across both calls. Ctrl-C restarts from the old CURDRV.
+	dec	ax
+	push	ax
 	mov	word ptr WKBIOS+1,ax
 	call	SELDSK			; select by direct BIOS call
+	pop	ax
 	or	bx,bx
 	jz	USERER			; select error
-	mov	al,CURDRV		; OK select
-	call	SELDRV
+	push	ax
+	call	SELDRV			; BDOS may abort during login
+	pop	ax
+	mov	CURDRV,al		; commit only after login
 TRCDSE:
 	jmp	ENDPRT
 

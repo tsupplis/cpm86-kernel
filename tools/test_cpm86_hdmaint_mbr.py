@@ -9,7 +9,6 @@ import argparse
 import hashlib
 import json
 import re
-import select
 import shutil
 import struct
 import subprocess
@@ -17,7 +16,7 @@ import tempfile
 import time
 
 P = argparse.ArgumentParser(description=__doc__)
-P.add_argument('--emulator', choices=['pce', 'qemu'], required=True)
+P.add_argument('--emulator', choices=['pce'], default='pce')
 P.add_argument('--personality', choices=['pc', 'experimental'], default='pc')
 P.add_argument('--dos-source', type=Path, required=True)
 P.add_argument('--refresh-only', action='store_true', help='Test replacement and creation/verification pause-resume screens')
@@ -81,56 +80,23 @@ class Guest:
         self.last = ''
         self.video = b''
         self.log = (self.folder/'emulator.log').open('wb')
-        if A.emulator == 'qemu':
-            args = ['qemu-system-i386','-machine','pc','-accel','tcg','-m','16',
-                    '-display','none','-serial','none','-monitor','none','-qmp','stdio',
-                    '-net','none','-boot','a' if floppy else 'c','-no-fd-bootchk','-no-reboot',
-                    '-drive','file=hard.img,format=raw,if=none,id=hd0',
-                    '-device',f'ide-hd,drive=hd0,cyls={CYL},heads={HEADS},secs={SPT},bios-chs-trans=none']
-            if floppy:
-                args += ['-drive','file=boot.img,format=raw,if=floppy,index=0']
-            self.p = subprocess.Popen(args,cwd=F,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
-                                      stderr=self.log,bufsize=0)
-            self.receive()
-            self.command('qmp_capabilities')
-        else:
-            cfg = (F/'pce.cfg').read_text()
-            if not floppy:
-                cfg = re.sub(r'boot\s*=\s*0\b','boot = 128',cfg,count=1)
-                cfg = re.sub(r'disk\s*\{\s*drive=0\s+.*?\}', '',cfg,flags=re.S)
-            config = self.folder/'test.cfg'
-            config.write_text(cfg)
-            args = ['pce-ibmpc','-c',str(config),'-t','null','-g','vga']
-            self.p = subprocess.Popen(args,cwd=F,stdin=subprocess.PIPE,stdout=self.log,stderr=self.log)
+        cfg = (F/'pce.cfg').read_text()
+        if not floppy:
+            cfg = re.sub(r'boot\s*=\s*0\b','boot = 128',cfg,count=1)
+            cfg = re.sub(r'disk\s*\{\s*drive=0\s+.*?\}', '',cfg,flags=re.S)
+        config = self.folder/'test.cfg'
+        config.write_text(cfg)
+        args = ['pce-ibmpc','-c',str(config),'-t','null','-g','vga']
+        self.p = subprocess.Popen(args,cwd=F,stdin=subprocess.PIPE,stdout=self.log,stderr=self.log)
         (self.folder/'command.json').write_text(json.dumps(args,indent=2)+'\n')
-
-    def receive(self):
-        assert select.select([self.p.stdout],[],[],10)[0], 'QMP timeout'
-        return json.loads(self.p.stdout.readline())
-
-    def command(self, name, arguments=None):
-        self.p.stdin.write((json.dumps({'execute':name,'arguments':arguments or {}})+'\n').encode())
-        while True:
-            reply = self.receive()
-            assert 'error' not in reply, reply
-            if 'return' in reply:
-                return reply['return']
-
-    def hmp(self, text):
-        return self.command('human-monitor-command',{'command-line':text})
 
     def send(self, text):
         self.p.stdin.write((text+'\n').encode())
         self.p.stdin.flush()
 
     def key(self, key):
-        if A.emulator == 'qemu':
-            key = {'Return':'ret',' ': 'spc','.':'dot',':':'shift-semicolon','=':'equal'}.get(key,key.lower())
-            assert not self.hmp('sendkey '+key+' 50')
-            time.sleep(.12)
-        else:
-            key = {' ':'Space','.':'Period',':':'+Shift Semicolon -Shift','=':'Equal'}.get(key,key)
-            self.send('key '+key+'\nc '+('2000' if getattr(self, 'fast_poll', False) else '200000'))
+        key = {' ':'Space','.':'Period',':':'+Shift Semicolon -Shift','=':'Equal'}.get(key,key)
+        self.send('key '+key+'\nc '+('2000' if getattr(self, 'fast_poll', False) else '200000'))
 
     def type(self, text):
         for ch in text:
@@ -140,16 +106,13 @@ class Guest:
     def screen(self):
         self.sequence += 1
         path = self.folder/f'screen-{self.sequence:04}.bin'
-        if A.emulator == 'qemu':
-            self.hmp(f'pmemsave 0xb8000 4000 "{path}"')
-        else:
-            cycles = 20000 if getattr(self, 'fast_poll', False) else 2000000
-            self.send(f'c {cycles}\nsave "{path}" bin b800:0000 fa0')
-            until = time.monotonic()+30
-            while not path.exists() or path.stat().st_size != 4000:
-                assert self.p.poll() is None, 'PCE exited'
-                assert time.monotonic() < until, 'PCE monitor timeout'
-                time.sleep(.05)
+        cycles = 20000 if getattr(self, 'fast_poll', False) else 2000000
+        self.send(f'c {cycles}\nsave "{path}" bin b800:0000 fa0')
+        until = time.monotonic()+30
+        while not path.exists() or path.stat().st_size != 4000:
+            assert self.p.poll() is None, 'PCE exited'
+            assert time.monotonic() < until, 'PCE monitor timeout'
+            time.sleep(.05)
         self.video = path.read_bytes()
         self.last = '\n'.join(bytes(self.video[i:i+160:2]).decode('cp437') for i in range(0,4000,160))
         path.with_suffix('.txt').write_text(self.last)
@@ -160,8 +123,6 @@ class Guest:
         until = time.monotonic()+timeout
         while time.monotonic() < until:
             if predicate(self.screen()):
-                # Let the menu finish its input flush before sending the next key.
-                if A.emulator == 'qemu': time.sleep(.2)
                 (self.folder/(name+'.txt')).write_text(self.last)
                 return
             time.sleep(.15)
@@ -181,7 +142,7 @@ class Guest:
     def start_hdmaint(self, preserve):
         self.wait('A>', 'floppy-boot')
         self.type('hdmaint')
-        self.wait('Exit from this program', 'main')
+        self.wait('SELECT FUNCTION', 'main')
         self.key('F1')
         self.policy(False)
         if preserve:
@@ -190,19 +151,8 @@ class Guest:
 
     def close(self):
         if self.p.poll() is None:
-            if A.emulator == 'qemu':
-                self.command('quit')
-            else:
-                self.send('q')
-        try:
-            self.p.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            self.p.terminate()
-            try:
-                self.p.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self.p.kill()
-                self.p.wait(timeout=5)
+            self.send('q')
+        self.p.wait(timeout=10)
         self.log.close()
 
 
@@ -235,7 +185,7 @@ def menu_write(name, preserve, target=None, delete=False, cancel=False):
             g.wait('Do not delete existing CP/M volume', 'delete-confirmation')
             g.key('F9' if cancel else 'F7')
             if cancel:
-                g.wait('Exit from this program', 'cancelled')
+                g.wait('SELECT FUNCTION', 'cancelled')
             else:
                 g.wait('Please insert a system diskette', 'deleted')
         else:
@@ -255,7 +205,7 @@ def menu_write(name, preserve, target=None, delete=False, cancel=False):
                     g.wait(lambda t: active(t) != previous, 'cycle-active')
                 assert active(g.last) == target, g.last
             g.key('F10')
-            g.wait('Exit from this program', 'written-main')
+            g.wait('SELECT FUNCTION', 'written-main')
         if not delete or cancel:
             g.key('F9')
             g.wait('A>', 'exit')
@@ -338,16 +288,8 @@ def refresh_suite():
 prep = run('python3', str(R/'tools/test_cpm86_hdmaint_live.py'),'--emulator',A.emulator,
            '--personality',A.personality,'--layout','dos-cpm','--prepare-only')
 prepared = Path(re.search(rb'Fixture: ([^\n]+)',prep.stdout)[1].decode())
-for name in ('boot.img','hdmaint.cmd','cpm.sys','manifest.json'):
+for name in ('boot.img','hdmaint.cmd','cpm.sys','manifest.json','pce.cfg'):
     shutil.copyfile(prepared/name,F/name)
-# Always prepare a PCE config, including for QEMU fixtures (cold-boot portability).
-if not (prepared/'pce.cfg').exists():
-    prep = run('python3', str(R/'tools/test_cpm86_hdmaint_live.py'),'--emulator','pce',
-               '--personality',A.personality,'--layout','dos-cpm','--prepare-only')
-    pce_prepared = Path(re.search(rb'Fixture: ([^\n]+)',prep.stdout)[1].decode())
-else:
-    pce_prepared = prepared
-shutil.copyfile(pce_prepared/'pce.cfg',F/'pce.cfg')
 raw = (F/'hdmaint.cmd').read_bytes()
 code_size = int.from_bytes(raw[1:3],'little')*16
 payload = raw[128+code_size:]
@@ -396,8 +338,6 @@ with hard.open('r+b') as f:
 (F/'dos-source.json').write_text(json.dumps(dict(path=str(SOURCE),sha256=source_hash,
     mbr_sha256=sha(source_mbr),vbr_sha256=sha(dos_boot)),indent=2)+'\n')
 shutil.rmtree(prepared)
-if pce_prepared != prepared:
-    shutil.rmtree(pce_prepared)
 cold_boot('00-original-dos', True)
 
 # Real HDMAINT creates CP/M; retain the known-bootable DOS bootstrap and slot.
@@ -418,7 +358,7 @@ assert after[:446] == before[:446] and after[494:510] == before[494:510]
 cpm = next(e for e in entries(after[:512]) if e[4] == 0xdb)
 lba, sectors = struct.unpack_from('<II',cpm,8)
 assert lba == 242*SPC
-assert sectors == ((614 if A.emulator == 'qemu' else 615)-242)*SPC
+assert sectors == (CYL-242)*SPC
 assert after[512:lba*512] == before[512:lba*512]
 assert after[(lba+sectors)*512:] == before[(lba+sectors)*512:]
 passed('01-create-preserve; original DOS bootstrap, slot and protected regions intact')

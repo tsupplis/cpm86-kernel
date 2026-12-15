@@ -26,7 +26,14 @@ def check(send, screen):
     full = ';' + 'x' * 125 + 'z'
     text(full + 'q')
     current(full)
+    # Refill the prompt in the middle. It must still reject an extra
+    # character and accept further edits until Return.
     key('Backspace')
+    key('Left')
+    text('bq')
+    current(full[:-2] + 'bx')
+    key('Backspace')
+    key('End')
     text('b')
     current(full[:-1] + 'b')
     key('Return')

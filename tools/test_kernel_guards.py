@@ -13,13 +13,15 @@ import test_kernel_baseline
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def changed_hex(data):
+def changed_hex(data, address=None):
     lines = data.splitlines(keepends=True)
     for i, line in enumerate(lines):
         if line.startswith(b':'):
             record = bytearray.fromhex(line[1:].decode().strip())
-            if record[3] == 0x81 and record[0]:
-                record[4] ^= 1
+            start = int.from_bytes(record[1:3], 'big')
+            index = 0 if address is None else address-start
+            if record[3] == 0x81 and 0 <= index < record[0]:
+                record[4+index] ^= 1
                 record[-1] = -sum(record[:-1]) & 255
                 lines[i] = b':' + record.hex().upper().encode() + b'\r\n'
                 return b''.join(lines)
@@ -81,6 +83,16 @@ class KernelGuardTests(unittest.TestCase):
         path.write_bytes(changed_hex(path.read_bytes()))
         with self.assertRaisesRegex(ValueError, 'ccp.h86: differs'):
             self.verify()
+
+    def test_ccp_patch_drift_fails_on_either_side(self):
+        for name in ('ccp.h86', 'ccporg.h86'):
+            with self.subTest(module=name):
+                path = self.root / 'kernel' / name
+                original = path.read_bytes()
+                path.write_bytes(changed_hex(original, 0x062A))  # RENAMP
+                with self.assertRaisesRegex(ValueError, name):
+                    self.verify()
+                path.write_bytes(original)
 
     def test_expanded_module_drift_fails(self):
         path = self.root / 'kernel' / 'bdosexp.h86'

@@ -122,6 +122,7 @@ pcbios.h86 pcbioexp.h86: pcfloppy.lib pcdisks.lib
 check: all
 	python3 ../tools/test_kernel_baseline.py
 	python3 ../tools/test_bios_layout.py
+	python3 -B ../tools/test_bdos.py
 	python3 ../tools/test_floppy_mapping.py
 	python3 ../tools/test_cpm86_rtc_date.py
 	python3 ../tools/test_exp_loader_errors.py

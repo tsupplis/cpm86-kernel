@@ -67,7 +67,10 @@ done: ret""",
         ('empty', b'\r', b'', 20),
         ('zero capacity', b'', b'', 0),
         ('full append', b'abc', b'abc', 3),
-        ('full middle', b'ac\x01bZ\r', b'abc', 3),
+        ('full middle', b'ac\x01b', b'abc', 3),
+        ('four-byte append', b'abcd', b'abcd', 4),
+        ('four-byte insert', b'abd\x01c', b'abcd', 4),
+        ('four-byte prepend', b'bcd\x80a', b'abcd', 4),
         ('left boundary', b'\x01\x08a\r', b'a', 20),
         ('right boundary', b'a\x06\x07\r', b'a', 20),
         ('255 bytes', b'x'*255, b'x'*255, 255),
@@ -85,9 +88,12 @@ mov byte [{buf+maximum+2}],0a5h
 mov word [{cursor}],{seq}
 mov byte [{cursor+2}],0
 """
-        for offset, value in enumerate(keys):
+        # Queue another field. The first call must leave it untouched,
+        # even when an insertion fills the last available byte.
+        for offset, value in enumerate(keys + b'Z\r'):
             setup += f'mov byte [{seq+offset}],{value}\n'
         checks = f'cmp byte [{buf+1}],{len(expected)}\njne failed\n'
+        checks += f'cmp word [{cursor}],{seq+len(keys)}\njne failed\n'
         checks += f'cmp word [{s("CURCUR")}],0607h\njne failed\n'
         checks += f'cmp byte [{buf+maximum+2}],0a5h\njne failed\n'
         checks += f'push es\nmov ax,[cs:target+2]\nmov es,ax\ncmp byte [es:{s("le_active")}],0\njne failed\npop es\n'

@@ -251,6 +251,45 @@ BDOS, preserving the CCP DIR patch at `0A40h`. The EXP BDOS uses
 variables retain their addresses. Native floppy hook targets and preserved unrelated instructions are checked
 by `tools/test_bios_layout.py`.
 
+### BDOS corrections
+
+Both BDOS builds use six bytes at `0C45h–0C4Ah` behind the unconditional
+branch to `PATCH13` for `ATTRCHK`. Function 30 still enters at `213Bh`.
+The memory release changes fit in the original code slots. The function
+table, the complete system data area and every prior label keep their
+addresses. See the [patch record](patch.md#bdos-corrections).
+
+| Standard PC only | Use |
+| --- | --- |
+| `0F21h–0F23h` | Near reset pointer and default RET behind the jump to `MLOADQ` |
+| `2019h–202Ah` | Clear both disk vectors, call the hook and prepare the current drive |
+| `32F3h–330Fh` | Resident `FD_DRESET` in the last 29 bytes of `BIOS_DATA_RSV` |
+| `3BF6h–3BF8h` | Cold-start call replacing the sign-on address load |
+| `44D6h–44DFh` | Reclaimable `INITHOOK` installs the handler and loads SI with the original sign-on address |
+
+### PC BIOS cache error recovery
+
+Both maintained PC BIOSes clear `DSK_DIRTY` at `CHK_CACHE_READ` (2C36h),
+after a successful flush and before reading another track. A failed flush
+returns with the buffer still dirty. If the read fails and invalidates
+`DSK_LAST`, the next miss can no longer write the previous track again.
+
+The reset jump at 2D18h skips the following resident area in both builds.
+
+| Range | Use |
+| --- | --- |
+| `2D1Bh–2D26h` | `CACHE_WRITE` records the logical track before the existing DMA copy |
+| `2D27h–2D38h` | `WR_ERROR` uses the cached drive and saved track, then joins the common error formatter at `2DE8h` |
+| `2D39h–2D3Ah` | `WR_TRACK` holds the logical track of the last buffered write. `TRK_LAST` remains the physical cache key |
+| `2D3Bh–2D43h` | Nine reserved bytes before `SETUP_INTREG` |
+
+Read errors still use the pending request. Both paths preserve the same
+operator response flags. The BIOS vector table, pointer slots, resident end
+and floppy hooks retain their addresses. The frozen BIOS is unchanged.
+The `accepted-read` and `other-drive-retry` cases in
+[the recovery suite](tools/test_recovery.py) check disk contents and
+the reported drive and track on disposable media.
+
 ### Optional BIOS RTC date
 
 Applies to `pcbios.a86` and `pcbioexp.a86`; the frozen BIOS is unchanged.
@@ -290,8 +329,9 @@ disabled. Tests without ATINIT also verify the BIOS-initialized date directly.
 
 ### Displayed century cutoff
 
-The [century patch](patching/century.txt) uses `3222h`–`3224h` for a
+The [century patch](patch.md#displayed-century) uses `3222h`–`3224h` for a
 same-size CALL from `PRNBOS1`, and `32C5h`–`32F2h` for the 46-byte
 `DSPCENT` helper inside resident `BIOS_DATA_RSV`. The remaining 29 bytes
-(`32F3h`–`330Fh`) stay reserved. No existing symbol or interface moves.
+(`32F3h`–`330Fh`) stay reserved in EXP. The standard BIOS uses them for
+[disk reset](#bdos-corrections). No existing symbol or interface moves.
 Only rendered century characters use the 80 cutoff; stored dates are unchanged.

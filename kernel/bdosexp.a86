@@ -436,12 +436,12 @@ BDOSIS:
 	; int	ITBDOS
 	; ret
 	jmp	PATCH13
-	nop
-	nop
-	nop
-	nop
-	nop
-	nop
+
+; Ts: Six unused bytes behind the unconditional PATCH13 jump.
+; ENTRYS has selected the FCB drive. File R/O may itself be cleared.
+ATTRCHK:
+	call	CHKROD
+	jmp	STFATR
 
 ; Internal BDOS call for memory management
 ; Input
@@ -870,10 +870,11 @@ MSYRSF:
 	jmps	MSYRSR
 
 MSYRSC:				; free current memory
-	call	FRCRAR
-	mov	bx,PNUMCB		; get used mcb buffer point
-	call	FREMEM			; free last memory area
-	dec	CNUMCB			; down used mcb count
+	call	FRCRAR			; BX now points to the program MCB
+	jc	MSYRSR			; leave failed releases accounted for
+	call	FREMEM
+	jnz	MSYRSR
+	dec	CNUMCB			; program MCB released
 MSYRSR:
 	mov	FLINSD,0		; clear BDOS inside mode
 	mov	bx,VWBOOT
@@ -999,7 +1000,7 @@ MALAMS:
 	jmps	MALAMN			; OK end
 
 MALAMR:				; error end
-	mov	al,0FFh
+	or	al,0FFh			; FF with ZF clear, paired with XOR AL,AL above
 MALAMN:
 	mov	OTPARB,al
 	ret
@@ -1023,8 +1024,11 @@ MFRMEM:
 	call	CGBSPR
 	cmp	byte ptr 4[bx],0FFh
 	jnz	MFRMES			; specified area mode
-	call	FRCRAR			; free memory area only allocated by current pro
-	jmps	MALAMS
+	; Ts: BDOSB initialized OTPARB to zero. Leave the last FREMEM
+	; status intact and never write SIZREG over a program MCB flag.
+	jmp	FRCRAR
+	nop
+	nop
 
 MFRMES:				; free specified memory area
 	cmp	word ptr 2[bx],0
@@ -1140,7 +1144,7 @@ MDUMCV:				; even region
 	mov	al,-1[di]
 	mov	4[di],al
 	sub	di,5			; to next block
-	loop	MDUMCS
+	loop	MDUMCV			; Ts: shift records without retesting length
 	dec	CNTREG			; down count
 	add	PNUMCB,5		; up pointer
 MDUMCE:
@@ -1149,14 +1153,17 @@ MDUMCE:
 
 ; Free memory area only allocated by current program
 
+; Ts: PNUMCB is the first live entry, or the end of TBUMCB.
+; Either normal stop clears CF. FREMEM sets ZF only on success.
 FRCRAR:
-	cmp	CNTREG,0
-	jz	FRCRAE			; NO region
 	mov	bx,PNUMCB
+	cmp	bx,offset TBUMCB+40
+	jz	FRCRAE			; no region
 	cmp	byte ptr 4[bx],0
-	jnz	FRCRAE			; not current
-	call	FREMEM			; free this region
-	jmps	FRCRAR			; to next
+	jnz	FRCRAE			; stop at the program MCB
+	call	FREMEM
+	jz	FRCRAR			; only retry after removing an entry
+	stc				; do not loop on a failed release
 
 FRCRAE:
 	ret
@@ -3844,7 +3851,7 @@ MGTROV:
 
 MSTFAT:
 	call	ENTRYS			; entry process
-	call	STFATR			; set attribute
+	call	ATTRCHK			; check selected disk, then set attributes
 	jmp	SDRCOD
 
 ; 31:get disk parameter block address

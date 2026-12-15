@@ -168,8 +168,7 @@ three affected screens with write verification both enabled and disabled.
 
 For interactive creation, all disk fixtures use **615 cylinders, 4 heads,
 17 sectors/track, 512-byte sectors** (20.42 MiB raw). PCE uses its extended
-BIOS on the 5160/8088 configuration; QEMU uses an IDE disk with CHS translation
-disabled. These are BIOS-level tests, not native XT-controller tests.
+BIOS on the 5160 configuration. The tests cover the BIOS interface.
 
 | `--layout` | Foreign space | CP/M allocation |
 | --- | --- | --- |
@@ -179,8 +178,7 @@ disabled. These are BIOS-level tests, not native XT-controller tests.
 
 The primary contains `DOSKEEP.TXT`; the extended container is a synthetic
 boundary guard. Neither fixture contains a bootable DOS installation.
-QEMU's BIOS reports 614 cylinders, PCE's reports 615; the formatter uses the
-reported limit. Accordingly, the last CP/M cylinder is 613 or 614.
+The PCE BIOS reports 615 cylinders. The last CP/M cylinder is 614.
 
 Run each layout with both `--personality pc` and `--personality native`:
 
@@ -188,10 +186,9 @@ Run each layout with both `--personality pc` and `--personality native`:
 # Set system=cpm86 for CP/M-86 or system=ccpm86 for CCP/M-86.
 system=ccpm86
 python3 tools/test_${system}_hdmaint_live.py --emulator pce --personality pc --layout dos-cpm
-python3 tools/test_${system}_hdmaint_live.py --emulator qemu --personality pc --layout dos-cpm
 ```
 
-Requires the built kernel/CMD, cpmtools, mtools and the selected emulator on
+Requires the built kernel/CMD, cpmtools, mtools and PCE on
 PATH. HDMAINT creates the partition inside the guest. Tests check explicit
 numeric confirmation, invalid start/size rejection, options redraw, completion
 and reboot prompt, DPB, label checksum, CHS/LBA fields, default MBR replacement,
@@ -275,12 +272,11 @@ filesystem. Both `pc` and `native` personalities are supported.
 Provide a local raw IBM DOS 3.3 hard-disk image containing one FAT16 primary:
 
 ```sh
-python3 tools/test_${system}_hdmaint_mbr.py --emulator qemu --personality pc --dos-source /path/to/dos33.img
 python3 tools/test_${system}_hdmaint_mbr.py --emulator pce --personality pc --dos-source /path/to/dos33.img
 ```
 
 Repeat with `--personality native`. Requires built HDMAINT, TYPE, both kernels,
-cpmtools with the raw-image driver, mtools and the selected emulator. The DOS
+cpmtools with the raw-image driver, mtools and PCE. The DOS
 source is read only; its bootstrap/system files are copied into a disposable
 fixture. Its original hash is checked again after testing. No DOS binaries
 are added to the repository.

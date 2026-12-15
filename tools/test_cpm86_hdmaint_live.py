@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive HDMAINT creation through PCE/QEMU on disposable 615/4/17 disk images.
+"""Drive HDMAINT creation through PCE on disposable 615/4/17 disk images.
 
 This is an interactive-formatter test: HDMAINT, not the host, creates CP/M.
 DOS primaries contain a FAT filesystem and a checked file, not a bootable OS.
@@ -8,12 +8,12 @@ Temporary fixtures retain diagnostics; successful runs remove disk images
 unless --keep-images or --prepare-only was requested.
 """
 from pathlib import Path
-import argparse, hashlib, json, re, select, shutil, struct, subprocess, tempfile, time
+import argparse, hashlib, json, re, shutil, struct, subprocess, tempfile, time
 
 P = argparse.ArgumentParser(description=__doc__)
 P.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
 P.add_argument('--cmd', type=Path)
-P.add_argument('--emulator', choices=['pce','qemu'], required=True)
+P.add_argument('--emulator', choices=['pce'], default='pce')
 P.add_argument('--personality', choices=['pc','experimental'], default='pc')
 P.add_argument('--expect-hang', choices=['options'])
 P.add_argument('--layout', choices=['mixed', 'dos-cpm', 'cpm-only'], default='mixed')
@@ -53,7 +53,7 @@ run('python3',str(R/'tools/pack_floppy_order.py'),'twist','boot.logical.img','bo
 # All disk-backed scenarios use the agreed native-XT geometry.
 CYLINDERS, HEADS, SPT = 615, 4, 17
 # Expected BIOS reports are test assertions, not formatter behaviour.
-bios_cylinders = CYLINDERS-1 if A.emulator == 'qemu' else CYLINDERS
+bios_cylinders = CYLINDERS
 spc=HEADS*SPT
 size=CYLINDERS*spc*512
 DOS_SECTORS = 8*1024*1024//512
@@ -108,39 +108,6 @@ before=(digest_range(hard,512,max(512,start)),digest_range(hard,end,size))
     geometry=[CYLINDERS,HEADS,SPT],layout=A.layout,preserve_mbr=A.preserve_mbr,bios_cylinders=bios_cylinders,cylinders=[first,first+length-1],hdmaint_sha256=hashlib.sha256(CMD.read_bytes()).hexdigest(),
     kernel_sha256=hashlib.sha256(kernel.read_bytes()).hexdigest(),protected_hashes=before),indent=2)+'\n')
 
-class Qemu:
-    def __init__(self):
-        args=['qemu-system-i386','-machine','pc','-accel','tcg','-m','16',
-              '-display','none','-serial','none','-monitor','none','-qmp','stdio',
-              '-net','none','-boot','a','-no-fd-bootchk','-no-reboot',
-              '-drive','file=boot.img,format=raw,if=floppy,index=0',
-              '-drive','file=hard.img,format=raw,if=none,id=hd0',
-              '-device',f'ide-hd,drive=hd0,cyls={CYLINDERS},heads={HEADS},secs={SPT},bios-chs-trans=none']
-        (F/'qemu-command.json').write_text(json.dumps(args,indent=2)+'\n')
-        if A.prepare_only: return
-        self.log=(F/'qemu.log').open('wb')
-        self.p=subprocess.Popen(args,cwd=F,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=self.log,bufsize=0)
-        self.receive();self.command('qmp_capabilities')
-    def receive(self):
-        assert select.select([self.p.stdout],[],[],10)[0], 'QMP timeout'
-        return json.loads(self.p.stdout.readline())
-    def command(self,name,args=None):
-        self.p.stdin.write((json.dumps({'execute':name,'arguments':args or {}})+'\n').encode())
-        while True:
-            r=self.receive()
-            assert 'error' not in r,r
-            if 'return' in r:return r['return']
-    def hmp(self,s):return self.command('human-monitor-command',{'command-line':s})
-    def screen(self,path):
-        self.hmp(f'pmemsave 0xb8000 4000 "{path}"')
-        return path.read_bytes()
-    def key(self,key):
-        self.hmp('sendkey '+{'Return':'ret','Space':'spc'}.get(key,key.lower())+' 50')
-        time.sleep(.12)
-    def close(self):
-        if self.p.poll() is None:self.command('quit')
-        self.p.wait(timeout=10);self.log.close()
-
 class Pce:
     def __init__(self):
         cfg=(R/'media/cpm86-320.cfg').read_text().replace('driver = "sdl"','driver = "null"').replace('sdl:lowpass=5000','null')
@@ -169,7 +136,7 @@ class Pce:
         if self.p.poll() is None:self.send('q')
         self.p.wait(timeout=10);self.log.close()
 
-vm = Qemu() if A.emulator=='qemu' else Pce()
+vm = Pce()
 if A.prepare_only:
     print(f'Prepared {A.layout}: {CYLINDERS}/{HEADS}/{SPT}; CP/M proposal {first}..{bios_cylinders-1}', flush=True)
     raise SystemExit(0)
@@ -188,7 +155,6 @@ def wait(text,name,seconds=60):
     until=time.monotonic()+seconds
     while time.monotonic()<until:
         if text in screen():
-            if A.emulator == 'qemu': time.sleep(.2)
             (F/(name+'.txt')).write_text(last)
             print('SCREEN:',name,flush=True)
             return
@@ -217,7 +183,7 @@ try:
     wait('A>','boot')
     for ch in 'hdmaint':key(ch)
     key('Return')
-    wait('Exit from this program','main')
+    wait('SELECT FUNCTION','main')
     key('F1');wait('Change or create CP/M partition','partition')
     if not A.expect_hang:
         wait_policy(False,'default-policy')
@@ -226,7 +192,7 @@ try:
         key('F8');wait_policy(False,'replace-policy')
         # Leaving/re-entering the disk menu must also restore the default.
         key('F8');wait_policy(True,'preserve-before-exit')
-        key('F10');wait('Exit from this program','main-again')
+        key('F10');wait('SELECT FUNCTION','main-again')
         key('F1');wait_policy(False,'default-policy-again')
         if A.preserve_mbr:
             key('F8');wait_policy(True,'selected-preserve-policy')

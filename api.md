@@ -63,7 +63,7 @@ Evidence: [BDOS shared definitions](kernel/bdos.a86), [PC BIOS aliases and vecto
 [DDT86](commands/ddt86/ddt86.a86), [MBC](kernel/mbcv20.a86),
 [mixed-mode MBC](kernel/mbc816.a86), and [AD8088](kernel/ad88bios.a86).
 The corresponding EXP sources retain these shared contracts. The
-[CP/M-816 configuration](patching/pc816.txt) adds 8080 CP/M-80 2.2 execution
+[CP/M-816 configuration](patch.md#cpm-816-configuration) adds 8080 CP/M-80 2.2 execution
 on V20/V30 through the BIOS; it adds no BDOS function or Z80 support.
 SETUP copies the key, serial and assignment tables through their pointers;
 its other saved options come from a configuration sector, not from `2550h`.
@@ -123,13 +123,29 @@ resident setter or century variable.
 The maintained PC BIOS renders the century using a fixed 80 cutoff:
 `00–79` displays as 20xx; `80–99` as 19xx. This changes display only;
 `BCENT`, the 17-byte clock and all existing addresses remain unchanged.
-See [the display patch](patching/century.txt).
+See [the display patch](patch.md#displayed-century).
+
+## Standard BDOS reset notification
+
+The standard PC BIOS installs a near callback at `K:0F21h` during cold start,
+after setting DS to the kernel segment. The loaded default points to
+`HOOKRET` at `0F23h`, so MBC and AD8088 need no installation. Both bytes of
+the pointer are inside the former unused loader patch area. The standard
+error text at `23C4h` is unchanged.
+
+Function 13 calls this hook with DS set to the kernel segment after clearing
+the read-only and login vectors and before selecting a drive. The handler
+preserves registers and returns near. Flags are unspecified. The PC handler
+invalidates physical floppy cache entries without disk I/O. EXP retains
+its own [reset slot](#optional-exp-bdos-hooks).
 
 ## EXP buffered console input
 
 Function 10 retains its buffer layout and caller-supplied maximum. EXP delegates
 PC-console input to `lineedit.lib`; other console routing retains the original
-editor. Recall stores at most 127 characters. This is an EXP enhancement,
+editor. Filling an application buffer by appending or inserting a character
+completes the read immediately. A full CCP command line or recalled line
+remains editable. Recall stores at most 127 characters. This is an EXP enhancement,
 not an additional BDOS function or a CP/M Plus API claim.
 
 ### Optional EXP BDOS hooks

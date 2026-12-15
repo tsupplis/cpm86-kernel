@@ -81,13 +81,25 @@ def check(root):
         print('PASS: standard/EXP BIOS match their pinned differences and appended bytes')
     for maintained, original in manifest['module_pairs']:
         left, right = image_map(root / maintained), image_map(root / original)
+        # Match every original byte, then apply only the exact, equal-length
+        # replacements recorded for this module. No range is exempt from checks.
+        patches = manifest.get('module_patches', {}).get(maintained, [])
+        for kind, start, old, new in patches:
+            old, new = bytes.fromhex(old), bytes.fromhex(new)
+            if len(old) != len(new):
+                raise ValueError(f'{maintained}: patch changes size at {start:04X}')
+            for i, byte in enumerate(old):
+                key = kind, start+i
+                if right.get(key) != byte:
+                    raise ValueError(f'{original}: unexpected original byte at {start+i:04X}')
+                right[key] = new[i]
         if left != right:
             changed = sorted(k for k in left.keys() | right.keys()
                              if left.get(k) != right.get(k))
             kind, address = changed[0]
             raise ValueError(f'{maintained}: differs from {original} at '
                              f'record {kind:02X}, offset {address:04X}')
-        print(f'PASS: {maintained} matches {original} ({len(left)} emitted bytes)')
+        print(f'PASS: {maintained} matches {original} with {len(patches)} pinned patches ({len(left)} emitted bytes)')
     print('PASS: maintained images and frozen references match their independent baselines')
 
 
