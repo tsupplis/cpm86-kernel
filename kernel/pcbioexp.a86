@@ -164,7 +164,7 @@ CCP:					; label only; no code emitted here
 	jmp	CONST			; Return console keyboard status
 	jmp	CONIN			; Return console keyboard char
 	jmp	CONOUT			; Write char to console device
-	jmp	LISTOUT			; Write character to list device
+	jmp	LISTEDIT		; Write character to list device
 	jmp	PUNCH			; Write character to punch device
 	jmp	READER			; Return char from reader device
 	jmp	HOME			; Move to trk 00 on cur sel drive
@@ -4454,5 +4454,17 @@ INITHOOK:
 OLDABT:
 	call	ABTEDIT
 	jmp	le_diskreset
+
+; Function 10 already painted the character through CONOUT. Only the
+; serial and printer entries in OUTROUTINES have distinct destinations.
+; Filter the copy in AX so a subsequent direct LIST keeps its routing.
+LISTEDIT:
+	cmp	byte ptr le_active,0
+	jne	LISTCOPY
+	jmp	LISTOUT
+LISTCOPY:
+	mov	ax,word ptr SYS_LST
+	and	ax,007Ch
+	jmp	XOUTPUT
 FD_END	equ	offset $
 	end

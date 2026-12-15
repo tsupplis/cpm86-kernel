@@ -103,6 +103,50 @@ mov byte [{cursor+2}],0
             checks += f'cmp byte [{cursor+2}],1\njne failed\n'
         installed('MRDCBF', setup, checks, patches=patches)
         print('PASS:', name)
+    # Run both BDOS outputs through the real BIOS vectors. Count the typed
+    # character separately from the closing CR and a subsequent direct LIST.
+    def counter(at):
+        return f"cmp cl,'a'\njne done\ninc byte [{at}]\ndone: ret"
+
+    video, printer, serial = cursor+4, cursor+5, cursor+6
+    for route, counts in ((2, (2, 0, 0)), (0x10, (1, 2, 0)),
+                          (0x16, (2, 2, 2)), (0x81, (3, 0, 0))):
+        setup = f"""mov ax,[cs:target+2]
+mov [{s('JPBIOS')+2}],ax
+mov word [{s('SYS_CONI')}],1
+mov word [{s('SYS_CONO')}],2
+mov word [{s('SYS_LST')}],{route}
+mov byte [{s('WRAPFLAG')}],255
+mov word [{s('STATE')}],{s('VIDNORM')}
+mov word [{s('INPARA')}],{buf}
+mov [{s('INDSEG')}],ds
+mov byte [{buf}],20
+mov word [{cursor}],{seq}
+mov word [{seq}],6110h
+mov word [{seq+2}],0d10h
+mov word [{video}],0
+mov byte [{serial}],0
+"""
+        bridge = f"""call {s('MRDCBF')}
+mov cl,'a'
+call {s('BLIST')}
+retf"""
+        checks = f"""cmp word [{buf+1}],6101h
+jne failed
+cmp word [{s('SYS_LST')}],{route}
+jne failed
+cmp byte [{video}],{counts[0]}
+jne failed
+cmp byte [{printer}],{counts[1]}
+jne failed
+cmp byte [{serial}],{counts[2]}
+jne failed"""
+        installed('MRDCBF', setup, checks, bridge=bridge, patches={
+            'CONINC': patches['CONINC'], 'CONSTS': patches['CONSTS'],
+            'VIDOUT': counter(video), 'PRNOUT0': counter(printer),
+            'SPOUT0': counter(serial)})
+        print(f'PASS: Ctrl-P LIST route {route:04x}')
+
     # Real save followed by recall, including truncation and blank/cancel policy.
     for name, first, second, limit, expected in (
         ('recall', b'hello\r', b'\x17\r', 20, b'hello'),
