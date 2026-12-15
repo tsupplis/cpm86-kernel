@@ -4466,5 +4466,18 @@ LISTCOPY:
 	mov	ax,word ptr SYS_LST
 	and	ax,007Ch
 	jmp	XOUTPUT
+
+; The original reader also echoes through CONOUT. A serial-only console
+; must still be able to copy its input to video. ABTEDIT clears the mode
+; if Ctrl-C bypasses the normal return from the reader.
+LISTREAD:
+	test	word ptr SYS_CONO,0783h	; OUTROUTINES entries routed to VIDOUT
+	jnz	LISTVID
+	jmp	le_original
+LISTVID:
+	mov	byte ptr le_active,2
+	call	le_original
+	mov	byte ptr le_active,0
+	ret
 FD_END	equ	offset $
 	end

@@ -55,7 +55,7 @@ le_video:
 	jne	le_fallback
 	jmp	le_edit
 le_fallback:
-	jmp	le_original
+	jmp	LISTREAD
 
 ; Abort notification only. BDOS owns the subsequent disk reset.
 ABTEDIT:
@@ -71,8 +71,8 @@ le_key:
 	xor	ah,ah
 	int	16h
 	and	al,07fh
-	cmp	byte ptr le_active,0
-	je	le_keydone
+	cmp	byte ptr le_active,1	; only the enhanced reader translates keys
+	jne	le_keydone
 	or	al,al
 	jne	le_keydone
 	cmp	ah,4bh
@@ -863,7 +863,7 @@ le_showdone:
 
 le_hidden	db	0
 le_shape	dw	0
-le_active	db	0
+le_active	db	0	; 0 idle, 1 enhanced, 2 original reader with video echo
 recall_linebuf	db	0
 	rb	127
 END_EDIT	equ	offset $

@@ -109,14 +109,13 @@ mov byte [{cursor+2}],0
         return f"cmp cl,'a'\njne done\ninc byte [{at}]\ndone: ret"
 
     video, printer, serial = cursor+4, cursor+5, cursor+6
-    for route, counts in ((2, (2, 0, 0)), (0x10, (1, 2, 0)),
-                          (0x16, (2, 2, 2)), (0x81, (3, 0, 0))):
+    def check_list(wrap, console, route, counts):
         setup = f"""mov ax,[cs:target+2]
 mov [{s('JPBIOS')+2}],ax
 mov word [{s('SYS_CONI')}],1
-mov word [{s('SYS_CONO')}],2
+mov word [{s('SYS_CONO')}],{console}
 mov word [{s('SYS_LST')}],{route}
-mov byte [{s('WRAPFLAG')}],255
+mov byte [{s('WRAPFLAG')}],{wrap}
 mov word [{s('STATE')}],{s('VIDNORM')}
 mov word [{s('INPARA')}],{buf}
 mov [{s('INDSEG')}],ds
@@ -145,7 +144,15 @@ jne failed"""
             'CONINC': patches['CONINC'], 'CONSTS': patches['CONSTS'],
             'VIDOUT': counter(video), 'PRNOUT0': counter(printer),
             'SPOUT0': counter(serial)})
-        print(f'PASS: Ctrl-P LIST route {route:04x}')
+        print(f'PASS: Ctrl-P wrap {wrap}, CON {console:04x}, LIST {route:04x}')
+
+    for wrap in (255, 0):
+        for route, counts in ((2, (2, 0, 0)), (0x10, (1, 2, 0)),
+                              (0x16, (2, 2, 2)), (0x81, (3, 0, 0))):
+            check_list(wrap, 2, route, counts)
+    # A serial-only console still needs both LIST copies on video.
+    check_list(255, 4, 2, (2, 0, 1))
+    check_list(255, 6, 2, (2, 0, 1))
 
     # Real save followed by recall, including truncation and blank/cancel policy.
     for name, first, second, limit, expected in (
