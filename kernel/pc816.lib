@@ -116,7 +116,11 @@ ZERO816:
 	mov	dx,100h
 READ816:
 	jmp	READX816
-	rb	34		; Preserve the following resident addresses.
+; Use the reserved loader space to keep resident entry points fixed.
+START816:
+	call	ccp_crlf	; Match CMD launch before PUT captures output.
+	jmp	PUTVECT816
+	rb	28
 BAD816:
 	mov	dx,offset readerr816
 	jmp	FAIL816
@@ -144,7 +148,7 @@ PREP816:
 	mov	dx,80h
 	mov	cl,26
 	int	224
-	call	PUTVECT816		; successful COM load, install bridge vectors
+	call	START816		; successful COM load, install bridge vectors
 	mov	ax,word ptr mem816
 	mov	ds,ax
 	mov	cs:byte ptr keep816,1

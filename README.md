@@ -6,7 +6,7 @@ CP/M-86 and CP/M-816 1.1 kernels and commands for IBM PC/XT, emulators, V20 MBC 
 
 `RUNZ80` provides **ultra fast** Z80 emulation for CP/M 2.2 programs.
 On an 8086 or 8088, or whenever a program uses Z80 instructions, run
-`RUNZ80 NAME.COM` to give it a 62 KiB TPA.
+`RUNZ80 NAME.COM` to give it a 63,616-byte TPA.
 Software emulation is slower than
 hardware 8080 execution on a V20/V30. File and console calls use native
 CP/M-86 services.
@@ -43,7 +43,7 @@ An explicit extension, as in `RUNZ80 NAME.COM`, selects only that file. [RUNZ80]
 | --- | --- | --- | --- |
 | CP/M-86 / CP/M-816 (PC) | 128 KiB in the supplied floppy configuration | BIOS reports free memory above the resident system, bounded by conventional RAM and the optional memory disk | Depends on the free region and program load requirements |
 
-The EXP 8080 bridge reserves one contiguous 64 KiB bank. RUNZ80 provides a 62 KiB guest TPA.
+The EXP 8080 bridge reserves one contiguous 64 KiB bank. RUNZ80 provides a 63,616-byte guest TPA.
 
 ## Kernels
 

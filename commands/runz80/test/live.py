@@ -116,7 +116,7 @@ def exercise(work, pce, prelim, assembler):
     twist = ROOT / "tools/pack_floppy_order.py"
     run(work, sys.executable, twist, "untwist", DATA, "logical")
     # Keep the shipped command in its directory entry. Reclaim space on
-    # this disposable copy for the two 62 KiB loader-limit fixtures.
+    # this disposable copy for the two loader-limit fixtures.
     listing = subprocess.check_output(
         ["cpmls", "-f", "ccpm86-320", "logical", "0:*"], cwd=work, text=True
     ).lower().split()
@@ -146,10 +146,12 @@ def exercise(work, pce, prelim, assembler):
         (work / name).touch()
     # Start with JP to the very last record. CP/M binary input must also
     # preserve embedded 1Ah bytes before that record.
-    limit = 62 * 1024
+    # Execute at F900h, formerly the BDOS gate. CP/M-816 Turbo Pascal
+    # images can place data in this record even for a tiny program.
+    limit = 497 * 128
     image = bytearray([0x1a]) * limit
-    image[:3] = bytes.fromhex("c3 80 f8")
-    code = bytes.fromhex("0e 09 11 8b f8 cd 05 00 c3 00 00")
+    image[:3] = bytes.fromhex("c3 00 f9")
+    code = bytes.fromhex("0e 09 11 0b f9 cd 05 00 c3 00 00")
     last_record = code + b"LIMIT OK$"
     image[limit - 128:limit - 128 + len(last_record)] = last_record
     (work / "limit.com").write_bytes(image)
@@ -203,7 +205,7 @@ def exercise(work, pce, prelim, assembler):
             for name, marker in (("b:smoke", "Z80 BLOCK OK"), ("smoke.com", "Z80 SMOKE OK"),
                                  ("smoke.zpm", "Z80 BLOCK OK"), ("block", "Empty program"),
                                  ("block.com", "Z80 BLOCK OK"), ("empty", "Empty program"),
-                                 ("large", "Program exceeds 62 KiB TPA"), ("limit", "LIMIT OK")):
+                                 ("large", "Program exceeds 497-record TPA"), ("limit", "LIMIT OK")):
                 m.command("runz80 " + name)
                 m.wait(marker, prompt=True)
             m.command("runz80 args a:one.txt b:two.bin")

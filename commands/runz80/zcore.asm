@@ -7,6 +7,11 @@
 ;
 ; The public state prefix matches guest_cpu_t in guest.h. Each adjacent
 ; low/high pair is also accessible as a word. Remaining fields are private.
+; Guest services (guest.h). The BIOS trap range is half open.
+bdos_gate   equ 0f980h
+bios_traps  equ bdos_gate+50h
+bios_end    equ bios_traps+17
+
 dataseg segment word public 'data'
         public  cpu_
 cpu_    equ     this word
@@ -53,7 +58,7 @@ boundary:
         ifdef   SINGLE
         jmp     service         ; comparison harness executes one guest instruction
         endif
-        cmp     si,0f900h
+        cmp     si,bdos_gate
         jae     high_pc         ; ordinary guest code falls through to fetch
 fetch:
         mov     di,offset zl
@@ -73,10 +78,10 @@ use_iy:
         mov     di,offset ziy
         jmp     prefix_fetch
 high_pc:
-        je      service         ; ZF still reflects the comparison with F900h
-        cmp     si,0f950h
+        je      service         ; ZF still reflects the comparison with bdos_gate
+        cmp     si,bios_traps
         jb      fetch
-        cmp     si,0f961h
+        cmp     si,bios_end
         jae     fetch
 service:
         xor     ax,ax
@@ -1199,7 +1204,7 @@ block_repeat:
         jcxz    block_move
         mov     bx,si
         sub     bx,2            ; PC on each repeat (DD/FD is not repeated)
-        cmp     bx,0f900h
+        cmp     bx,bdos_gate
         jae     block_move
         mov     di,word ptr ze
         sub     bx,di

@@ -13,9 +13,11 @@ extern guest_cpu_t cpu;
 int z80_run(void); /* Execute through the next service gate, or return 1 on HALT. */
 
 #define COM_BASE  0x0100U
-#define BDOS_GATE 0xf900U
-#define BIOS_TABLE 0xf910U
-#define BIOS_TRAPS 0xf950U
+/* Leave the F900h record available for programs built under CP/M-816.
+ * Keep the service addresses in sync with zcore.asm, below the DPB at FA00h. */
+#define BDOS_GATE 0xf980U
+#define BIOS_TABLE (BDOS_GATE + 0x10U)
+#define BIOS_TRAPS (BDOS_GATE + 0x50U)
 #define BIOS_COUNT 17U
 
 /* The CP/M backend owns this process's guest segment and DMA binding. */

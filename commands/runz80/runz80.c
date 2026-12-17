@@ -56,7 +56,7 @@ static const char *load_com(char *name)
     errno = 0;
     while ((count = read(file, buffer, sizeof buffer)) > 0 && !errno) {
         if ((unsigned)count > BDOS_GATE - address) {
-            error = "Program exceeds 62 KiB TPA";
+            error = "Program exceeds 497-record TPA";
             break;
         }
         guest_copy(address, buffer, count);

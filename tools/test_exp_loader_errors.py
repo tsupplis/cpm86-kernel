@@ -37,6 +37,7 @@ def check():
             'CCPLOP': 'ret',
             'SLCRDR': 'ret',
             'ARGS816': 'ret',
+            'CRLF': 'ret',  # Console output is checked by the live bridge test.
             # Stop before BRKEM, after all loading and closing checks.
             'VECT816': f'mov word [{entered}],1\npop ax\nret',
         }

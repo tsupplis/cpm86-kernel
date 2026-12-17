@@ -390,7 +390,11 @@ guard_end equ 7000h
                 assert 'CPM816 HELLO PASS' not in rejected
             else:
                 command('hello')
-                wait('CPM816 HELLO PASS')
+                hello_screen = wait('CPM816 HELLO PASS')
+                # A carriage return alone lets short COM output overwrite the command.
+                lines = [line.rstrip() for line in hello_screen.splitlines()]
+                assert any(a.lower() == 'a>hello' and b == 'CPM816 HELLO PASS'
+                           for a, b in zip(lines, lines[1:])), hello_screen
                 command('clear')
                 wait('CLEARED')
                 command('abort')

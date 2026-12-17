@@ -10,7 +10,9 @@ tests also pass on both stock and EXP CP/M-86 with 128 KiB of RAM.
 A bare name selects .ZPM first, then .COM. An explicit extension selects that file.
 
 Each process has its own 64 KiB EXTRA group. The guest image starts at 0100h
-and can reach F8FFh (496 records, 62 KiB). The interpreter code lives in
+and can reach F97Fh (497 records, 63,616 bytes). BDOS starts at F980h,
+leaving room for Turbo Pascal programs compiled under CP/M-816 that
+use the F900h record. The interpreter code lives in
 CODE. The Aztec linker sizes the separate DATA group for the native data,
 heap and stack.
 
