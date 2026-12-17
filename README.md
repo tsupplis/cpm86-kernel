@@ -257,7 +257,7 @@ A dash indicates an unverified version; not every program or option has been reg
 
 | Tool | Product | Version | Vendor |
 | --- | --- | --- | --- |
-| `mac80.com` | Macro Assembler | 2.0 | Digital Research |
+| `mac80.com` | Macro Assembler | 2.1 (local revision) | Digital Research |
 | `rmac80.com` | Relocating Macro Assembler | 1.1 | Digital Research |
 | `ddt80.com` | Dynamic Debugging Tool | 2.2 | Digital Research |
 | `sid80.com` | Symbolic Instruction Debugger | 1.4 | Digital Research |
@@ -271,6 +271,11 @@ A dash indicates an unverified version; not every program or option has been reg
 | `bascom.com` | BASIC Compiler | 5.30a | Microsoft |
 | `brun.com` | BASIC Runtime | 5.30 | Microsoft |
 | `obasic.com` | BASIC Interpreter | 4.51 | Microsoft |
+
+**MAC80 2.1** is a local revision of Digital Research MAC 2.0. It displays
+`CP/M MACRO ASSEM 2.1` and removes a duplicate file close that could leave
+the HEX file unfinished on MP/M-80. Use `MAC80 PROG` to assemble `PROG.ASM`
+or `MAC80 PROG $SZ` to suppress the symbol file.
 
 The disk includes `baslib.rel`, `obslib.rel` and the `bcload` header for BRUN.
 Example programs include `hello.mac`,
