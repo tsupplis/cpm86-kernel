@@ -272,7 +272,8 @@ A dash indicates an unverified version; not every program or option has been reg
 | `brun.com` | BASIC Runtime | 5.30 | Microsoft |
 | `obasic.com` | BASIC Interpreter | 4.51 | Microsoft |
 
-Libraries: `baslib.rel`, `obslib.rel`. Examples: `hello.mac`,
+The disk includes `baslib.rel`, `obslib.rel` and the `bcload` header for BRUN.
+Example programs include `hello.mac`,
 `hello80.asm`, `ver80.mac`.
 
 ## Disk images
