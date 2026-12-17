@@ -998,14 +998,9 @@
     TOD P displays the date and time continuously, until you strike
     any key.
 
-    TOD   mm/dd/yy  hh:mm:ss  sets  the  date  and  time  to   that
-    specified in the command tail.  When you start CP/M, these values
-    are initially set to zero.  To set the  current  date  and  time,
-    supply  a two-digit representation of the month, day and year for
-    mm, dd, and yy respectively, and a  two-digit  representation  of
-    the  hours,  minutes  and seconds for hh, mm and ss respectively.
-    When the time specified corresponds to the correct  time,  strike
-    any key.  This sets the current date and time.
+    TOD mm/dd/yy hh:mm:ss sets the date and time immediately.
+    Use two digits for each field and a 24-hour clock.
+    Use 00-79 for 2000-2079 and 80-99 for 1980-1999.
 
     Examples:
 

@@ -38,7 +38,7 @@ def tod(folder, source_path=ROOT / "tod.a86"):
         for month in range(1, 13):
             for day in (0, 28, 29, 30, 31):
                 try:
-                    date(2000 + year, month, day)
+                    date(2000 + year if year < 80 else 1900 + year, month, day)
                     invalid = 0
                 except ValueError:
                     invalid = 1
@@ -68,7 +68,7 @@ tmz_date times 8 db 0
 tmz_time db "23:59:59"
 cases:
 """ + "\n".join(cases))
-    print("PASS: 6000 TOD date checks, years 2000-2099, month boundaries and repeated calls")
+    print("PASS: 6000 TOD date checks, years 1980-2079, month boundaries and repeated calls")
 
 
 if __name__ == "__main__":

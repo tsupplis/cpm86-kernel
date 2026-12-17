@@ -428,7 +428,7 @@ msg_wrg_os      db      'Requires CP/M-86 1.1',13,10,0
 msg_wrg_fmt     db      'Invalid Date & Time Format',13,10
                 db      'Please retry using:',13,10
                 db      'X>TOD MM/DD/YY HH:MM:SS',13,10
-                db      'where YY is in range 00-99 for 2000 to 2099',13,10,0
+                db      'Use 00-79 for 2000-2079 and 80-99 for 1980-1999.',13,10,0
 msg_nl          db      13,10,0
 msg_back        db      8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8
 disp_loop       db      1
