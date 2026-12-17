@@ -492,7 +492,7 @@ main (int argc, char **argv)
   (void)printf ("FIRST ADDRESS %04X\n", first_addr);
   (void)printf ("LAST  ADDRESS %04X\n", last_addr);
   (void)printf ("BYTES READ    %04X\n", (unsigned)(total_bytes & 0xFFFFU));
-  (void)printf ("RECORDS WRITTEN %02X\n\n", (unsigned)(records & 0xFFU));
+  (void)printf ("RECORDS WRITTEN %02X\n", (unsigned)(records & 0xFFU));
 
   (void)fflush (stdout);
   (void)fflush (stderr);

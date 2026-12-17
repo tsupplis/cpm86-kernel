@@ -115,6 +115,10 @@ error db 'NATIVE WRITE FAILED',13,10,'$'
     cfg = re.sub(r'(?m)^path\s*=.*', f'path = "{ROOT / "media/rom"}"', cfg)
     cfg = re.sub(r'disk\s*\{.*?\}', '', cfg, flags=re.S)
     cfg = cfg.replace('driver = "sdl"', 'driver = "null"').replace('sdl:lowpass=5000', 'null')
+    if kib == 320:
+        # B: must be absent, not a second drive with no disk inserted.
+        cfg = re.sub(r'floppy_disk_drives\s*=\s*\d+', 'floppy_disk_drives = 1', cfg)
+        cfg = re.sub(r'(?m)^[ \t]*drive[1-3]\s*=.*$', '', cfg)
     cfg += '\ndisk { drive=0 type="auto" file="boot.img" }\n'
     (folder/'test.cfg').write_text(cfg)
     with (folder/'pce.log').open('wb') as log:
@@ -143,16 +147,28 @@ error db 'NATIVE WRITE FAILED',13,10,'$'
                 data = path.read_bytes()
                 text = '\n'.join(data[i:i+160:2].decode('cp437') for i in range(0,4000,160))
                 (folder/'screen.txt').write_text(text)
-                if expected in text and any(line.strip() == 'A>' for line in text.splitlines()):
-                    return
+                body = '\n'.join(line.rstrip() for line in text.splitlines()[:-1]).rstrip()
+                if expected in body and body.endswith('\nA>'):
+                    return body
             raise AssertionError((variant, kib, expected, text))
+
+        def command(name, expected):
+            for char in name:
+                key = '+Shift Semicolon -Shift' if char == ':' else char
+                send('key '+key+'\nc 10000')
+            send('key Return')
+            return wait(expected)
 
         try:
             wait('A>')
-            for char in 'probe':
-                send('key '+char+'\nc 10000')
-            send('key Return')
-            wait('NATIVE WRITE PASS')
+            if kib == 320:
+                # A failed BIOS select must leave A: usable without typing A: again.
+                before = command('dir', 'A>dir').rsplit('A>dir\n', 1)[-1]
+                assert 'CPM      SYS' in before and 'PROBE    CMD' in before, before
+                command('b:', 'B:?')
+                after = command('dir', 'B:?\n\nA>dir').rsplit('A>dir\n', 1)[-1]
+                assert before == after, (before, after)
+            command('probe', 'NATIVE WRITE PASS')
             send('quit')
             process.wait(timeout=10)
         finally:

@@ -1203,7 +1203,7 @@ TRCDSL:
 	call	SELDSK			; select by direct BIOS call
 	pop	ax
 	or	bx,bx
-	jz	USERER			; select error
+	jz	TRNERR			; failed BIOS select can leave the wrong drive active
 	push	ax
 	call	SELDRV			; BDOS may abort during login
 	pop	ax
@@ -1227,7 +1227,8 @@ TRNCMK:
 	mov	dx,offset WKFCB
 	call	OPENW			; open command file
 	jnz	TRNCMO			; OK
-	call	SLCRDR			; not found so command error
+TRNERR:
+	call	SLCRDR			; restore current drive before reporting the error
 	jmp	COMERR
 
 TRNCMO:
