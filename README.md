@@ -255,7 +255,6 @@ A dash indicates an unverified version; not every program or option has been reg
 
 | Tool | Product | Version | Vendor |
 | --- | --- | --- | --- |
-| `asm80.com` | CP/M 8080 Assembler | 2.0 | Digital Research |
 | `mac80.com` | Macro Assembler | 2.0 | Digital Research |
 | `rmac80.com` | Relocating Macro Assembler | 1.1 | Digital Research |
 | `ddt80.com` | Dynamic Debugging Tool | 2.2 | Digital Research |
@@ -353,6 +352,7 @@ Use [PCE-286](https://github.com/tsupplis/pce-286/) with cpmtools for testing. H
 |---------|-------------|
 | [cpm86-kernel](https://github.com/tsupplis/cpm86-kernel)     | CP/M-86 1.1 distribution rebuilt from patched and reconstituted sources |
 | [cpm80-kernel](https://github.com/tsupplis/cpm80-kernel)     | CP/M-80 2.2 distribution for v20 rebuilt from patched and reconstituted sources |
+| [mpm80-kernel](https://github.com/tsupplis/mpm80-kernel)     | MP/M-80 II 2.0 distribution for v20 rebuilt from patched and reconstituted sources |
 | [ccpm86-kernel](https://github.com/tsupplis/ccpm86-kernel)         | CCP/M-86 3.1 distribution rebuilt from patched and reconstituted sources |
 | [cdos41-kernel](https://github.com/tsupplis/cdos41-kernel)         | Concurrent DOS 4.1 distribution rebuilt from patched and reconstituted sources |
 | [cpm86-speedstart](https://github.com/tsupplis/cpm86-speedstart)     | CP/M-86 speedstart example and reconstituted sources |
