@@ -18,11 +18,13 @@ all: $(TOOLS)
 
 # BBB and MMM for gencmd's data[bBBB,mMMM,xfff], derived from help.mp2:
 #   BBB = start of dats segment / 16 (e.g. 1000)
-#   MMM = (start of memory segment - start of dats segment) / 16
+#   MMM = static paragraphs + one 128-byte index record.
+# MAXB is the last byte, so MAXB - .MEMORY needs one extra paragraph.
+HELP_WORK = 9
 PARA = sub(/H$$/,"",s); sub(/.$$/,"",s); sub(/^0+/,"",s); print tolower(s); exit
 HELP_BASE = $(shell awk '/DATS +DATA/{s=$$1; $(PARA)}' help.mp2)
 HELP_MEM  = $(shell awk '/MEMORY +MEMORY/{s=$$1; $(PARA)}' help.mp2)
-HELP_MIN  = $(shell printf '%x' $$((0x$(HELP_MEM)-0x$(HELP_BASE))))
+HELP_MIN  = $(shell printf '%x' $$((0x$(HELP_MEM)-0x$(HELP_BASE)+0x$(HELP_WORK))))
 
 help.cmd: help.h86 Makefile
 	@test -n "$(HELP_BASE)" -a -n "$(HELP_MEM)" || \

@@ -987,7 +987,7 @@ stack_top:
 	include	ccpmio.a86
 	include	geom.a86
 	dseg
-; Trailing uninitialized DMA storage: CMD MIN reserves it; LEN omits it.
+; Keep last. LINK86 reserves the DMA space here with CODE ADD.
 verify_space:
-small_buffer	rs	0c000h
+small_buffer:
 	end

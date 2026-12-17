@@ -24,11 +24,8 @@ FORCE:
 	$(BIN2ASM) -m -f $@ $<
 	unix2dos $@
 
-# LINKCMD may retain trailing unused DATA bytes after collapsing the group.
-# Keep only the declared CODE payload, as in the dual-OS CCP/M build.
 dform.cmd: dform.obj Makefile
 	$(LINK86) dform '[$$sz,cod[ori[0]],dat[ori[0],max[0]]]'
-	@python3 -c "p='$@';b=open(p,'rb').read();open(p,'wb').write(b[:128+int.from_bytes(b[1:3],'little')*16])"
 	$(CMDINFO) $@
 
 # RASM-86 can return success after reporting errors; check its error count.

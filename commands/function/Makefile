@@ -11,11 +11,8 @@ function.obj: function.a86
 
 # function is an 8080-model CMD: one CODE group holding code, data and stack,
 # with the base page at 0-0FFh.  Collapsing the data group keeps it that way.
-# LINK86 pads the output past the end of the group, so cut it back to the
-# length the header declares (128-byte header + LEN paragraphs).
-%.cmd: %.obj
+%.cmd: %.obj Makefile
 	$(LINK86) $* '[$$sz, cod[ori[0]], dat[ori[0],max[0]]]'
-	@python3 -c "f='$@';d=open(f,'rb').read();open(f,'wb').write(d[:128+int.from_bytes(d[1:3],'little')*16])"
 	cmdinfo $@
 
 # RASM-86 exits 0 and still writes an .obj when it reports errors, so neither

@@ -17,11 +17,12 @@ all: $(TOOLS)
 
 # BBB and MMM for gencmd's data[bBBB,mMMM,xfff], derived from gencmd.mp2:
 #   BBB = start of dats segment / 16 (e.g. 1000)
-#   MMM = (start of memory segment - start of dats segment) / 16
+#   MMM = static paragraphs + one 128-byte output record.
+GENCMD_WORK = 8
 PARA = sub(/H$$/,"",s); sub(/.$$/,"",s); sub(/^0+/,"",s); print tolower(s); exit
 GENCMD_BASE = $(shell awk '/DATS +DATA/{s=$$1; $(PARA)}' gencmd.mp2)
 GENCMD_MEM  = $(shell awk '/MEMORY +MEMORY/{s=$$1; $(PARA)}' gencmd.mp2)
-GENCMD_MIN  = $(shell printf '%x' $$((0x$(GENCMD_MEM)-0x$(GENCMD_BASE))))
+GENCMD_MIN  = $(shell printf '%x' $$((0x$(GENCMD_MEM)-0x$(GENCMD_BASE)+0x$(GENCMD_WORK))))
 
 gencmd.cmd: gencmd.h86 Makefile
 	@test -n "$(GENCMD_BASE)" -a -n "$(GENCMD_MEM)" || \

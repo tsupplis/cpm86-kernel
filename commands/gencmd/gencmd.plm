@@ -426,12 +426,24 @@ empty$buffers:  procedure;
         call write$record;
         write$add = write$add+128;
         end;
+     la = .memory + fa + 1 - write$add;   /* 0..127 bytes remain */
      if not multi$segments then
      do;
+        /* The last DMA record may extend beyond MAXB. ZERO$MEM stops
+           before MAXB, so pad even when the record ends exactly there. */
+        if write$add >= maxb - 127 then
+        do;
+           call move(write$add,.buffer,low(la));
+           do while la < 128;
+              buffer(la) = 0;
+              la = la + 1;
+           end;
+           write$add = .buffer;
+        end;
         call write$record;
         return;
      end;
-     call move (write$add,.memory,(la:=.memory+fa+1-write$add));
+     call move(write$add,.memory,low(la));
      end empty$buffers;
   
    

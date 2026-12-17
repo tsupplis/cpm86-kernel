@@ -1,9 +1,8 @@
 # RUNZ80
 
 RUNZ80 is a software Z80 interpreter for CP/M 2.2 COM programs. The first
-tested configuration is CCP/M-86 Native TMP on an 8088 in PCE. An earlier
-build passed instruction, argument and file-copy checks on CP/M-86 1.1
-with 640 KiB of RAM. The 128 KiB profile reported insufficient memory.
+tested configuration is CCP/M-86 Native TMP on an 8088 in PCE. The live
+tests also pass on both stock and EXP CP/M-86 with 128 KiB of RAM.
 
     make -C commands/runz80
     RUNZ80 [d:]program[.ZPM|.COM] [arguments]
@@ -12,7 +11,8 @@ A bare name selects .ZPM first, then .COM. An explicit extension selects that fi
 
 Each process has its own 64 KiB EXTRA group. The guest image starts at 0100h
 and can reach F8FFh (496 records, 62 KiB). The interpreter code lives in
-CODE. Its native data, Aztec heap and stack share a separate 8 KiB DATA group.
+CODE. The Aztec linker sizes the separate DATA group for the native data,
+heap and stack.
 
 | Source | Responsibility |
 | --- | --- |

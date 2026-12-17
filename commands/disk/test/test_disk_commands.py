@@ -8,6 +8,16 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[3] / "commands/disk"
 count = 0
 
+# The simulated loader includes the payload directly, bypassing CMD allocation.
+# Check that the real loader will reserve room for the trailing DMA buffers.
+for tool, dma_bytes in (('dcopy', 0x8000), ('dcomp', 0xc000)):
+    image = (ROOT / (tool + '.cmd')).read_bytes()
+    stored = int.from_bytes(image[1:3], 'little') * 16
+    minimum = int.from_bytes(image[5:7], 'little') * 16
+    assert image[0] == 1 and image[9] == 0, f'{tool}: expected a single CODE group'
+    assert 0 < stored <= len(image) - 128, f'{tool}: invalid stored length'
+    assert minimum >= stored + dma_bytes, f'{tool}: missing DMA reservation'
+
 
 def case(tool, sides=2, tail='A: B:', memory=0x5100, mismatch=0,
          repeat=0, retry=0, formatting=0, memfail=0, error=None, native=False, version=None, full_version=0x1431,
