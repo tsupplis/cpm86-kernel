@@ -1287,6 +1287,10 @@ setdest: PROCEDURE;
         end;
     else
         CALL MOVE(16,.SFCB,.DFCB);
+    /* A $$$ input or output would collide with the work file. */
+    if (sfcb(9) = '$' and sfcb(10) = '$' and sfcb(11) = '$') or
+       (dfcb(9) = '$' and dfcb(10) = '$' and dfcb(11) = '$') then
+        call abort(.invalid);
     call move(3,.dfcb(9),.dtype);   /* save destination type */
     end setdest;
 /* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */

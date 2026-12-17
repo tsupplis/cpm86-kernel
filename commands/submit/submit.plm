@@ -173,8 +173,10 @@ getsource: procedure byte;
 
 writebuff: procedure;
     /* write the contents of the buffer to disk */
-    if diskwrite(.dfcb) <> 0 then /* error */
+    if diskwrite(.dfcb) <> 0 then do;
+        call delete(.dfcb);
         call error(.('Disk Write Error$'));
+        end;
     end writebuff;
 
 declare rbuff(2048) byte, /* jcl buffer */
@@ -215,6 +217,9 @@ fillrbuff: procedure;
 
     declare (reading,b,nonblank) byte,
             saverbp address;
+    /* The CCP consumes only the first 128-record extent of $$$.SUB. */
+    declare commands byte;
+    commands = 0;
     /* fill the jcl buffer */
     rbuff(0),rbp = 0;
     reading = true;
@@ -262,8 +267,11 @@ fillrbuff: procedure;
             do while rlen > 0 and rbuff(rbp) = ' ';
             rbp = rbp - 1; rlen = rlen - 1;
             end;
-        if nonblank then
-            call putrbuff(rlen); /* store length only for non-empty/non-space lines */
+        if nonblank then do;
+            if (commands := commands + 1) > 128 then
+                call error(.('Too Many Commands (128 Max)$'));
+            call putrbuff(rlen);
+            end;
         else
             rbp = saverbp;       /* discard whitespace-only or empty line */
         end;
@@ -295,7 +303,10 @@ makefile: procedure;
         call writebuff;
         end;
     call close(.dfcb);
-    if dcnt = 255 then call error(.('Cannot Close, Read/Only?$'));
+    if dcnt = 255 then do;
+        call delete(.dfcb);
+        call error(.('Cannot Close, Read/Only?$'));
+        end;
     end makefile;
 
  /* enter here from the ccp with the fcb set */

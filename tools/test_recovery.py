@@ -484,7 +484,7 @@ def ccp_recovery(variant, cpu):
         segment = boot_segment()
         prompt()
         guest.send('m disk.id 1\nm disk.eject 1')
-        for cmd in ('ren =check.txt', 'ren b:=away.txt'):
+        for cmd in ('ren =check.txt', 'ren b:=away.txt', 'ren moved.txt=check.txt extra'):
             enter(cmd)
             assert prompt()[-2].endswith('?'), cmd
             print(f'PASS {variant}/{cpu} {cmd} rejected at A prompt', flush=True)

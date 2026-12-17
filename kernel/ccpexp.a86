@@ -1106,17 +1106,16 @@ RENAMF:
 	mov	PNTCMD,si
 	call	GTFNAM			; get old file name
 	jnz	RENAER			; cannot have wild card
-	pop	ax
-	mov	ch,al
+	call	SRCHTP			; reject trailing arguments before rename
+	jnz	RENAER
+	pop	cx			; saved destination drive in CL
 	mov	bx,offset TDRVNU
-	mov	al,[bx]
-	or	al,al
+	xchg	cl,[bx]			; restore destination, CL now holds source drive
+	cmp	cl,0
 	jz	RENAMK			; NO drive specification
-	cmp	al,ch
-	mov	[bx],ch
+	cmp	cl,[bx]
 	jnz	RENAER			; different drive is error
 RENAMK:
-	mov	[bx],ch
 	mov	WKFCB,0			; clear drive code
 	call	SEARCW
 	jz	RENANF			; old file not found

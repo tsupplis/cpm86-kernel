@@ -315,17 +315,9 @@ scan_hex (FILE *src, int store)
       if (!ok)
         record_error (IHD, addr, addr, data, 0);
 
-      if (0x01 == tt)
-        break; /* end-of-file record */
-
-      if (0x00 != tt)
-        continue; /* ignore other record types */
-
-      /*
-       * A zero-length record (e.g. the ":0000000000" terminator some HEX
-       * writers emit) loads nothing: it neither triggers the < 100 check
-       * nor extends the image.
-       */
+      /* Only type 00 can carry data. Check both DRI and Intel EOF checksums. */
+      if (tt != 0 && (tt != 1 || ll != 0))
+        record_error ("INVALID RECORD TYPE", addr, addr, data, 0);
 
       if (ll > 0 && addr < TPA)
         fatal_load ("LOAD ADDRESS LESS THAN 100", addr);
@@ -359,6 +351,9 @@ scan_hex (FILE *src, int store)
       if (0 != (sum & 0xFF))
         record_error ("CHECKSUM ERROR ", addr,
                       (addr + (unsigned)ll) & 0xFFFF, data, ll);
+
+      if (ll == 0)
+        break;
 
       if (store)
         {
@@ -419,7 +414,7 @@ main (int argc, char **argv)
   (void)fflush (stdout);
   (void)fflush (stderr);
 
-  if (argc < 2 || strlen (argv [1]) >= sizeof (base))
+  if (argc != 2 || strlen (argv [1]) >= sizeof (base))
     {
       (void)fprintf (stderr,
         "Copyright (c) 2026 Jeffrey H. Johnson <johnsonjh.dev@gmail.com>\n"
@@ -488,7 +483,7 @@ main (int argc, char **argv)
       last_addr = 0;
     }
 
-  span = ((last_addr >= first_addr) ? (last_addr - first_addr + 1) : 0);
+  span = ((have_first && last_addr >= first_addr) ? (last_addr - first_addr + 1) : 0);
   records = (span + RECSZ - 1) / RECSZ;
   pad_start = (unsigned long)first_addr + span;
   out_end = (unsigned long)first_addr +
