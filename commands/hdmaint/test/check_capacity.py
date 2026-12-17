@@ -204,17 +204,21 @@ def main():
  call {S('limit_default_size')}
  call {S('calculate_dpb')}
  retf""")
-    # The maintained loader must keep all legacy vector/data addresses.
-    old=symbols(ROOT/'loader.sym');new=symbols(ROOT/'ldlarge.sym')
-    for name in ['BDEXTPNT','BDSTDIRT','BDTRSSET','BIOSCOLDVECTOR','DIRECTORYBUFFER','BDTGSECT']:
-        assert old[name]==new[name],name
-    raw=(ROOT/'ldlarge.bin').read_bytes()
-    loader=Machine(raw+bytes(0x2800-len(raw)),raw+bytes(0x2800-len(raw)),new)
+    # The reduced BDOS uses absolute offsets for these vectors and data.
+    offsets = {
+        'BDEXTPNT': 0x08D7, 'BDSTDIRT': 0x083C, 'BDTRSSET': 0x084C,
+        'BIOSCOLDVECTOR': 0x1200, 'DIRECTORYBUFFER': 0x17CC, 'BDTGSECT': 0x1052,
+    }
+    names = symbols(ROOT / 'loader.sym')
+    for name, expected in offsets.items():
+        assert names[name] == expected, (name, names[name], expected)
+    raw = (ROOT / 'loader.bin').read_bytes()
+    loader=Machine(raw+bytes(0x2800-len(raw)),raw+bytes(0x2800-len(raw)),names)
     S=loader.s
     for block,shift,record in [(1,5,0),(2047,5,31),(2048,5,0),(4096,5,17),(8063,5,31),(4031,6,63)]:
         logical=block*(1<<shift)+record
         loader.run('bd_bltsct',f'mov word [{S("bd_tgsect")}],{block}\n mov byte [{S("bd_bsh")}],{shift}\n mov byte [{S("bd_blm")}],{(1<<shift)-1}\n mov byte [{S("bd_curcnt")}],{record}',eq(S('bd_tgsect'),logical&65535)+eq(0x11b8,logical>>16))
-    assert new['ALLOCATIONVECTOR']==0x2200
+    assert names['ALLOCATIONVECTOR']==0x2200
     print(f'PASS: {h.count} formatter/MBR cases; {loader.count} loader record-boundary cases; stable loader ABI')
 
 if __name__=='__main__':main()

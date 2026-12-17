@@ -2,10 +2,7 @@
 ; HDMAINT 1.2N - Hard Disk Maintenance for Concurrent CP/M-86 and CP/M-86.
 ; Copyright (C) 1983 Digital Research.
 ;
-; Reconstructed from base/hdmaint.cmd. hdmtorg.a86 is the invariant copy;
-; hdmaint.a86 is the maintained 1.2N source. Only the frozen invariant build
-; must match the original CMD. 1.2N initializes the CP/M floppy index.
-; The CP/M and Concurrent repositories currently contain identical originals.
+; HDMAINT 1.2N initializes the CP/M floppy index and supports large volumes.
 ;
 ; Accepted systems: CP/M-86 2.2 (0022h) and Concurrent CP/M-86 3.1 (1431h).
 ; Main functions: partition display/create/delete, boot partition selection,
@@ -21,8 +18,7 @@
 ; loader.a86. Their instruction sources retain the original disk-image layout.
 ; They are written to the target disk, not executed by the utility. The menu
 ; streams below use FFh + a near CODE callback, with symbolic DATA operands.
-; Unused helpers are retained. Verification checks the invariant and boot images
-; without executing the destructive partition/creation operations.
+; Build checks compare each embedded image with its assembled disk stage.
 ;-----------------------------------------------------------------------------
 
 ; Absolute BIOS reset target; no bytes are emitted in this segment.
@@ -603,9 +599,16 @@ main_menu:
 	mov	sp,offset stack_top
 main_menu_at_0449:
 	call	clear_work_area
+	mov	cl,disk1_has_cpm
+	or	cl,disk2_has_cpm
+	mov	refresh_available,cl
 	mov	si,offset main_screen
 	call	print_template
+	cmp	byte ptr refresh_available,0
 	mov	ax,101h
+	jz	main_no_refresh
+	or	ax,10h
+main_no_refresh:
 	mov	cl,cpm_volume_count
 	or	cl,cl
 	jz	main_menu_at_0460
@@ -1547,6 +1550,384 @@ display_partitions_at_0c08:
 	mov	si,offset partition_footer
 	call	print_template
 	ret
+
+;-----------------------------------------------------------------------------
+; F5 works on an existing DBh partition only. Disk numbers are one-based
+; on screen, zero-based internally. Leave the active partition alone.
+select_refresh_disk:
+	cmp	byte ptr disk_count,2
+	jb	refresh_single
+	call	clear_work_area
+	mov	si,offset refresh_title
+	call	print_template
+	call	choose_disk
+	jmps	refresh_selected
+refresh_single:
+	cmp	byte ptr disk1_has_cpm,0
+	jz	refresh_second
+	call	select_first_disk
+	jmps	refresh_selected
+refresh_second:
+	call	select_second_disk
+refresh_selected:
+	mov	byte ptr refresh_first,'1'
+	mov	al,selected_disk
+	add	al,'1'
+	mov	refresh_drive,al
+	call	refresh_heading
+	call	refresh_check
+	jc	refresh_invalid
+	call	refresh_show_target
+	cmp	word ptr partition_start,0
+	jne	refresh_two_copies
+	mov	byte ptr refresh_first,'2'
+refresh_two_copies:
+	mov	si,offset refresh_prompt
+	call	print_template
+	mov	ax,300h
+	mov	bx,offset refresh_actions
+	jmp	dispatch_menu
+
+refresh_confirmed:
+	call	refresh_heading
+	call	refresh_check
+	jc	refresh_invalid
+	call	refresh_show_target
+	call	refresh_install
+	mov	si,offset refresh_done
+	or	al,al
+	jz	refresh_result
+	mov	si,offset refresh_restored
+	cmp	al,1
+	jz	refresh_result
+	mov	si,offset refresh_warning
+	jmps	refresh_result
+refresh_invalid:
+	mov	si,offset refresh_refused
+refresh_result:
+	call	print_template
+	mov	si,offset refresh_return
+	call	print_template
+	mov	ax,100h
+	mov	bx,offset refresh_actions
+	jmp	dispatch_menu
+
+refresh_heading:
+	call	clear_work_area
+	mov	si,offset refresh_title
+	jmp	print_template
+refresh_show_target:
+	mov	si,offset refresh_target
+	jmp	print_template
+
+; Compare the fresh BIOS geometry and MBR with the scanned disk. Recreate
+; the DBh entry in the selected working copy with the formatter's encoder
+; so the on-disk CHS and LBA fields must both agree with the label.
+refresh_check:
+	cmp	byte ptr selected_has_cpm,0
+	jz	refresh_bad
+	cmp	byte ptr label_valid,0
+	jz	refresh_bad
+	mov	ax,ds
+	mov	es,ax
+	mov	dl,selected_disk
+	mov	bx,offset refresh_geometry
+	call	get_geometry
+	or	al,al
+	jnz	refresh_bad
+	mov	si,offset refresh_geometry
+	mov	di,offset last_head
+	mov	cx,2
+	cld
+	repe	cmpsw
+	jne	refresh_bad
+	jmps	refresh_bounds
+refresh_bad:
+	stc
+	ret
+refresh_bounds:
+	cmp	word ptr partition_cylinders_count,3
+	jb	refresh_bad
+	mov	ax,partition_start
+	add	ax,partition_cylinders_count
+	jc	refresh_bad
+	cmp	ax,word ptr disk_cylinders
+	ja	refresh_bad
+	dec	ax
+	cmp	ax,partition_end
+	jne	refresh_bad
+	call	refresh_label
+	jc	refresh_bad
+	mov	bx,cpm_partition_offset
+	add	bx,offset selected_disk
+	push	bx
+	push	word ptr [bx]
+	call	encode_partition
+	pop	ax
+	pop	bx
+	mov	[bx],al
+	mov	es,word ptr dma_segment
+	xor	bx,bx
+	mov	dl,selected_disk
+	call	read_mbr_sectors
+	or	al,al
+	jnz	refresh_bad
+	cld
+	mov	si,offset mbr_buffer
+	xor	di,di
+	mov	cx,0dfh
+	repe	cmpsw
+	jne	refresh_bad
+	mov	di,1feh
+	mov	ax,0aa55h
+	scasw
+	jne	refresh_bad
+	call	refresh_entries
+	jc	refresh_bad
+; Keep the original track in the lower DMA bank until all writes succeed.
+	xor	bx,bx
+	mov	cx,partition_start
+	mov	dl,selected_disk
+	call	read_boot_sectors
+	or	al,al
+	jnz	refresh_bad
+	cld
+	mov	si,offset volume_label
+	mov	di,600h
+	mov	cx,100h
+	repe	cmpsw
+	jne	refresh_read_bad
+	clc
+	ret
+refresh_read_bad:
+	stc
+	ret
+
+refresh_label:
+	mov	al,last_head
+	inc	al
+	cmp	al,head_count
+	jne	refresh_bad_label
+	mov	al,sectors_per_track
+	cmp	al,physical_spt
+	jne	refresh_bad_label
+	cmp	byte ptr records_per_sector,4
+	jne	refresh_bad_label
+	mul	byte ptr records_per_sector
+	cmp	ax,dpb_spt
+	jne	refresh_bad_label
+	mov	ax,partition_start
+	inc	ax
+	xor	bx,bx
+	mov	bl,head_count
+	mul	bx
+	cmp	ax,dpb_off
+	jne	refresh_bad_label
+	cmp	word ptr logical_block_records,10h
+	je	refresh_map
+refresh_bad_label:
+	stc
+	ret
+refresh_map:
+; The loader addresses 2 KiB replacement blocks in descending order.
+; The formatter limits their physical sector offsets to a 16-bit word.
+	mov	ax,partition_cylinders_count
+	dec	ax
+	mul	sectors_per_cylinder
+	or	dx,dx
+	jnz	refresh_bad_label
+	mov	bx,ax
+	shr	bx,1
+	shr	bx,1
+	mov	ax,bad_block_count
+	or	ax,ax
+	jz	refresh_dpb
+	cmp	last_spare_block,bx
+	jae	refresh_bad_label
+	mov	bx,last_spare_block
+	inc	bx
+	cmp	ax,bx
+	ja	refresh_bad_label
+	cmp	ax,220
+	ja	refresh_bad_label
+	cmp	ax,remap_table_entries
+	ja	refresh_bad_label
+refresh_dpb:
+	mov	cl,dpb_bsh
+	cmp	cl,4
+	jb	refresh_bad_label
+	cmp	cl,6
+	ja	refresh_bad_label
+	mov	al,1
+	shl	al,cl
+	dec	al
+	cmp	al,dpb_blm
+	jne	refresh_bad_label
+; Allocation blocks must fit between the system and spare cylinders.
+	mov	ax,partition_cylinders_count
+	sub	ax,2
+	mul	sectors_per_cylinder
+	sub	cl,2
+	shr	ax,cl
+	cmp	ax,dpb_dsm
+	jbe	refresh_bad_label
+	cmp	word ptr dpb_dsm,4096
+	jae	refresh_bad_label
+	cmp	word ptr dpb_dsm,0
+	je	refresh_bad_label
+	clc
+	ret
+
+; The scan sorts entries by LBA. Compare each to its original physical
+; slot and require disjoint, bounded, nonempty intervals and a single DBh.
+refresh_entries:
+	mov	al,selected_disk
+	call	mbr_slot_pointer
+	mov	si,offset partition_table
+	mov	ax,1
+	xor	dx,dx
+	xor	bp,bp
+refresh_entry:
+	xor	ch,ch
+	mov	cl,[bx]
+	mov	di,cx
+	shl	di,1
+	shl	di,1
+	shl	di,1
+	shl	di,1
+	add	di,1beh
+	mov	cx,8
+	push	si
+	repe	cmpsw
+	pop	si
+	jne	refresh_entry_bad
+	cmp	byte ptr 4h[si],0
+	jne	refresh_occupied
+	cmp	byte ptr [si],0
+	jne	refresh_entry_bad
+	jmps	refresh_next
+refresh_occupied:
+	cmp	byte ptr [si],0
+	je	refresh_type
+	cmp	byte ptr [si],80h
+	jne	refresh_entry_bad
+	inc	bp
+	cmp	bp,1
+	ja	refresh_entry_bad
+refresh_type:
+	cmp	byte ptr 4h[si],0dbh
+	jne	refresh_extent
+	mov	di,si
+	sub	di,offset selected_disk
+	cmp	di,cpm_partition_offset
+	jne	refresh_entry_bad
+refresh_extent:
+	cmp	0ah[si],dx
+	jb	refresh_entry_bad
+	ja	refresh_length
+	cmp	8h[si],ax
+	jb	refresh_entry_bad
+refresh_length:
+	mov	ax,0ch[si]
+	mov	dx,0eh[si]
+	mov	cx,ax
+	or	cx,dx
+	jz	refresh_entry_bad
+	add	ax,8h[si]
+	adc	dx,0ah[si]
+	jc	refresh_entry_bad
+refresh_next:
+	inc	bx
+	add	si,10h
+	cmp	si,offset mbr_signature
+	jb	refresh_entry
+	mov	bx,dx
+	mov	cx,ax
+	mov	ax,word ptr disk_cylinders
+	mul	sectors_per_cylinder
+	cmp	dx,bx
+	jne	refresh_extent_done
+	cmp	ax,cx
+refresh_extent_done:
+	ret
+refresh_entry_bad:
+	stc
+	ret
+
+; Write loader first, then boot copies. On failure include the failing
+; sector in the reverse pass, even if the BIOS reported a write error.
+; AL = 0 installed, 1 rolled back, 2 recovery needed.
+refresh_install:
+	mov	es,word ptr dma_segment
+	mov	bx,offset boot_write_request
+	mov	ax,partition_start
+	mov	4h[bx],ax
+	mov	byte ptr 7h[bx],1
+	mov	byte ptr 6h[bx],16
+refresh_write:
+	call	refresh_offset
+	mov	si,offset default_boot_copy1
+	add	si,ax
+	mov	di,2200h
+	mov	cx,100h
+	cld
+	rep	movsw
+	mov	ax,2200h
+	call	refresh_sector
+	or	al,al
+	jnz	refresh_rollback
+	dec	byte ptr 6h[bx]
+	cmp	byte ptr 6h[bx],4
+	jne	refresh_boot
+	mov	byte ptr 6h[bx],2
+refresh_boot:
+	cmp	byte ptr 6h[bx],1
+	ja	refresh_write
+	jb	refresh_finished
+	cmp	word ptr partition_start,0
+	jne	refresh_write
+refresh_finished:
+	xor	al,al
+	ret
+refresh_rollback:
+	mov	byte ptr refresh_status,1
+refresh_restore:
+	call	refresh_offset
+	call	refresh_sector
+	or	al,al
+	jz	refresh_restored_sector
+; Write protection can reject both attempts without changing the sector.
+; If the write itself failed, check the original bytes before warning.
+	cmp	byte ptr [bx],3
+	jne	refresh_unverified
+	call	compare_written_data
+	or	al,al
+	jz	refresh_restored_sector
+refresh_unverified:
+	mov	byte ptr refresh_status,2
+refresh_restored_sector:
+	inc	byte ptr 6h[bx]
+	cmp	byte ptr 6h[bx],3
+	jne	refresh_more
+	mov	byte ptr 6h[bx],5
+refresh_more:
+	cmp	byte ptr 6h[bx],16
+	jbe	refresh_restore
+	mov	al,refresh_status
+	ret
+
+; DMA 0000..1FFF holds the backup, 2000..21FF the verified readback,
+; and 2200..23FF the new sector. Never address the setup or label.
+refresh_offset:
+	mov	ah,6h[bx]
+	dec	ah
+	xor	al,al
+	shl	ax,1
+	ret
+refresh_sector:
+	mov	dl,selected_disk
+	call	setup_io_request
+	jmp	write_and_compare
 
 ;-----------------------------------------------------------------------------
 ; Choose a valid CP/M volume to verify. Verification reads the system area
@@ -2823,7 +3204,7 @@ get_disk_count_at_1323:
 
 ;-----------------------------------------------------------------------------
 ; Query and unpack maximum head, sectors per track and maximum cylinder.
-; Retain the shipped failure path, including its original stack handling.
+; Return a nonzero status on BIOS failure with the saved pointer removed.
 ;-----------------------------------------------------------------------------
 get_geometry:
 	cld
@@ -2834,10 +3215,15 @@ get_geometry:
 	stosw
 	mov	ah,8h
 	or	dl,80h
+	push	es
 	pushf
 	callf	dword ptr disk_gateway
-	jc	get_geometry_at_1350
+	pop	es
 	pop	di
+	jnc	geometry_success
+	mov	al,0ffh
+	ret
+geometry_success:
 	cld
 	mov	al,dh
 	stosb
@@ -2851,7 +3237,6 @@ get_geometry:
 	and	ah,3h
 	stosw
 	xor	al,al
-get_geometry_at_1350:
 	ret
 
 ;-----------------------------------------------------------------------------
@@ -2993,6 +3378,7 @@ write_and_compare:
 	call	disk_io
 	or	al,al
 	jnz	write_and_compare_at_148a
+compare_written_data:
 	push	word ptr 8h[bx]
 	mov	word ptr 8h[bx],2000h
 	mov	byte ptr [bx],2h
@@ -3349,13 +3735,13 @@ bad_block_table	rb	1b8h
 default_mbr:
 	include mbr.inc
 default_boot_copy1:
-	include btlarge.inc
+	include bootsect.inc
 default_boot_copy2:
-	include btlarge.inc
+	include bootsect.inc
 
 	include hdboot.inc
 system_loader:
-	include ldlarge.inc
+	include loader.inc
 
 ;-----------------------------------------------------------------------------
 ; Private 256-byte stack; SP starts at its upper boundary.
@@ -3382,7 +3768,7 @@ main_actions	dw	offset select_partition_disk
 	dw	offset entry
 	dw	offset select_verify_disk
 	dw	offset entry
-	dw	offset entry
+	dw	offset select_refresh_disk
 	dw	offset entry
 	dw	offset select_options_disk
 	dw	offset entry
@@ -3408,7 +3794,15 @@ main_screen	db	0ffh
 	dw	offset cpm_volume_count
 	db	0h,0ffh
 	dw	offset template_key_caption
-	db	0bh,14h,3h,'Verify a CP/M volume',0ffh
+	db	0bh,14h,3h,'Verify a CP/M volume',0h,0ffh
+	dw	offset template_if_not_equal
+	dw	offset refresh_available
+	db	0h,0ffh
+	dw	offset template_key_caption
+	db	0eh,14h,5h,'Reinstall CP/M boot sector and loader',0h,0ffh
+	dw	offset template_if_not_equal
+	dw	offset cpm_volume_count
+	db	0h,0ffh
 	dw	offset template_key_caption
 	db	11h,14h,7h,'Display or change CP/M options',0h,0ffh
 	dw	offset template_key_caption
@@ -4178,6 +4572,65 @@ mbr_policy_screen	db	0ffh
 	db	0h,'preserve',0ffh
 	dw	offset blink_off
 	db	0h
+refresh_available	db	0
+refresh_drive	db	0
+refresh_first	db	0
+refresh_geometry	rb	4
+refresh_status	db	0
+refresh_actions	dw	offset entry,offset entry,offset entry,offset entry
+	dw	offset entry,offset entry,offset entry,offset entry
+	dw	offset main_menu,offset refresh_confirmed
+refresh_title	db	0ffh
+	dw	offset template_position
+	db	4h,16h,'Reinstall CP/M Boot Sector and Loader',0h
+refresh_target	db	0ffh
+	dw	offset template_position
+	db	7h,0eh,'Physical disk ',0ffh
+	dw	offset template_character
+	dw	offset refresh_drive
+	db	' (',0ffh
+	dw	offset template_character
+	dw	offset selected_letter
+	db	':)    DBh partition    Cylinders ',0ffh
+	dw	offset template_number4
+	dw	offset partition_start
+	db	'-',0ffh
+	dw	offset template_number4
+	dw	offset partition_end
+	db	0h
+refresh_prompt	db	0ffh
+	dw	offset template_position
+	db	0ah,0eh,'Replace boot sector ',0ffh
+	dw	offset template_character
+	dw	offset refresh_first
+	db	0ffh
+	dw	offset template_if_equal
+	dw	offset refresh_first
+	db	'1',' (copy in 2)',0h,' and loader sectors 5-16.',0ffh
+	dw	offset template_position
+	db	0ch,0eh,'Keep the MBR, active flags, setup, label and all files.',0ffh
+	dw	offset template_key_caption
+	db	10h,14h,9h,'Cancel and return to main menu',0ffh
+	dw	offset template_key_caption
+	db	13h,14h,0ah,'Confirm reinstallation',0h
+refresh_refused	db	0ffh
+	dw	offset template_position
+	db	0ah,0ah,'Cannot verify the disk layout or label. No sectors written.',0h
+refresh_done	db	0ffh
+	dw	offset template_position
+	db	0ah,0eh,'Boot sector and loader installed and verified.',0h
+refresh_restored	db	0ffh
+	dw	offset template_position
+	db	0ah,0ah,'Installation failed. Original boot sector and loader verified.',0h
+refresh_warning	db	0ffh
+	dw	offset template_position
+	db	0ah,0ah,'Cannot verify original boot code. The partition may not boot.',0ffh
+	dw	offset template_position
+	db	0ch,0ah,'Boot from a maintenance diskette to recover the disk.',0h
+refresh_return	db	0ffh
+	dw	offset template_key_caption
+	db	14h,14h,9h,'Return to main menu',0h
+
 data_end:
 
 ; Record offsets are numeric differences, defined after their DATA labels.

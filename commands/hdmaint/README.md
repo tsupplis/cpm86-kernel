@@ -9,9 +9,39 @@ make -C commands/hdmaint check
 
 This binary supports **both CP/M-86 2.2 and Concurrent CP/M-86 3.1**. At CODE
 0042h/0047h it accepts BDOS version words 1431h and 0022h, then selects separate
-initialization paths. The identical original also exists in `ccpm86-kernel`.
+initialization paths.
 The Concurrent path requires a local, dynamic console and claims the console
 and disk mutex queues; the CP/M path uses fixed XIOS locations. The maintained version extends capacity for rebuilt kernels as described below.
+
+## F5 — Reinstall CP/M boot sector and loader
+
+Boot a maintenance diskette and start HDMAINT. From the main menu press
+**F5**. With two physical disks, select the first with F2 or the second
+with F4. Check the physical disk number, drive and DBh cylinder range.
+**F9** cancels. **F10** on the confirmation screen installs the local
+`bootsect.bin` and `loader.bin` embedded in HDMAINT.CMD.
+
+Sector numbers below are one-based on head 0 of the first partition cylinder.
+
+| Sectors | F5 operation |
+| --- | --- |
+| 1–2 | Replace both boot copies. At cylinder zero, preserve the MBR in sector 1 and replace only sector 2. |
+| 3–4 | Preserve setup and the complete label, including the bad-block map. |
+| 5–16 | Replace the twelve loader sectors. |
+
+F5 checks the geometry, partition table and label before prompting and
+again after confirmation. It leaves the MBR, active flags, other partitions,
+directory and files alone. Use the existing partition menu for MBR renewal.
+The system file must already be on the volume for a hard-disk boot.
+
+HDMAINT keeps the original sectors in memory. It writes the loader first,
+then the boot copies, reading back each sector. On failure it restores and
+checks the attempted sectors in reverse order, including the failed one.
+If the original bytes cannot be verified, keep the maintenance diskette
+available for recovery. The in-memory backup cannot survive power loss.
+
+`make check` runs `test/renew.py` against the built CMD with simulated disk
+I/O, including write protection, partial failure and verification errors.
 
 ## Source layout
 
@@ -39,8 +69,8 @@ The executable stages are maintained as real, labelled assembly sources:
   sector and checks the AA55h signature.
 - `bootsect.a86`: reads the disk label and system loader into 3000:0000h, then
   enters the loader at 3020:0000h. Both on-disk copies use the same source.
-- `loader.a86`: opens CPM.SYS or CCPM.SYS, validates its CMD header, loads it
-  and transfers control. It includes the reduced CP/M BDOS, console services,
+- `loader.a86`: tries `CPM.SYS`, `CCPM.SYS`, then `MPM.SYS`. It validates the
+  CMD header, loads the file and transfers control. It includes the reduced CP/M BDOS, console services,
   hard-disk BIOS, label validation, block cache and bad-block remapping.
 
 Following DSKMAINT, ASM86 assembles each stage, H862BIN creates its flat image,
@@ -90,24 +120,6 @@ hard disk receives the following letter. Concurrent initialization is unchanged.
 This fixes display lettering; physical BIOS drive numbers remain 80h/81h.
 The existing IBM PC assumption of at least one floppy is retained.
 
-The maintained CODE and DATA may move as instructions/text are added; their
-symbolic references are rebuilt. The larger-volume extension below supplies
-separate maintained boot stages; frozen reference stages stay unchanged.
-
-## Historical reference
-
-The later Digital Research `cdos-41-oem/D10/h70.a86` and its libraries were used
-to identify terminology and structures, particularly `hdxtdefs.lib` and
-`hdiskio.lib`. H70's revision history records the December 1983 CCP/M 3.1
-adaptation as version 1.1; its April 1984 version 2.0 was a major rewrite with
-PC-DOS support, a different menu interpreter and a newer loader. The later
-sources help explain this program, but their additions are not substituted
-for the version 1.1 binary being reconstructed here.
-
-The OEM D11/pcboot1.a86 and D10/cpmboot2.a86/cpmboot3.a86 provide boot-stage
-terminology. Their later memory-relocation changes are not applied. Matching
-routines in the repository BDOS source supply the loader's `bd_` routine names.
-
 ## Larger volumes and CDOS-compatible allocation
 
 The maintained formatter creates variable cylinder-aligned volumes up to
@@ -130,10 +142,10 @@ Foreign partition ranges, including extended-partition containers, are
 reserved using their full LBA extents, rounded outward to cylinders. Invalid
 ranges fail closed. The formatter does not create or edit logical partitions.
 
-`btlarge.a86` loads the label plus all twelve loader sectors.
-`ldlarge.a86` is the maintained loader: it keeps the original entry/data ABI,
-retains the high logical-record word, and uses a separate runtime allocation
-bitmap. New partitions receive the maintained loader automatically.
+`bootsect.a86` loads the label and all twelve loader sectors.
+`loader.a86` retains the high logical-record word and uses a separate
+runtime allocation bitmap. The capacity test checks six fixed offsets
+in the loader symbol table and exercises record addressing across 64K.
 
 `make check` also executes capacity, MBR, remap-rounding and loader arithmetic
 on an 8086 emulator. `tools/test_hd_capacity.py` tests the built kernel;

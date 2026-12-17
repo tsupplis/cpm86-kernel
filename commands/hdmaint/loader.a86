@@ -1,6 +1,8 @@
-; HDMAINT 1.1 embedded loader - reconstructed from base/hdmaint.cmd.
-; Real instructions retain the original layout; make check verifies every byte.
-; Later OEM boot sources explain the design but are not substituted here.
+; Hard disk loader for CP/M volumes.
+; The reduced BDOS uses absolute vector and data addresses.
+; Helpers replace the old bitmap storage; its larger bitmap is runtime-only.
+allocation_vector equ 2200h
+bd_tgshi equ 11b8h
 
 	cseg
 	org	0
@@ -28,7 +30,7 @@ loader_entry:
 	jmp	bios_cold_vector
 
 ; ----------------------------------------------------------------------
-; Load CPM.SYS, falling back to CCPM.SYS. Establish the private stack and
+; Try CPM.SYS, CCPM.SYS, then MPM.SYS. Establish the private stack and
 ; use the embedded BDOS for directory lookup and 128-byte sequential reads.
 ; ----------------------------------------------------------------------
 load_system:
@@ -49,16 +51,17 @@ load_system:
 	call	set_dma_offset
 	call	select_drive
 	call	open_file
-try_system_file:
-	mov	byte ptr concurrent_flag,0h
 	cmp	al,0ffh
 	jnz	announce_system
 	mov	si,offset concurrent_name
-	mov	di,offset system_name
-	mov	cx,4h
-	rep	movsw
-	call	open_file
-	mov	byte ptr concurrent_flag,0ffh
+	call	open_alternate
+	cmp	al,0ffh
+	jz	try_mpm
+	mov	cs:word ptr system_entry,0h
+	jmps	announce_system
+try_mpm:
+	mov	si,offset mpm_name
+	call	open_alternate
 	cmp	al,0ffh
 	jnz	announce_system
 	mov	dx,offset missing_message
@@ -139,15 +142,11 @@ read_record:
 	jmp	fatal_error
 
 ; ----------------------------------------------------------------------
-; Enter CP/M at offset 2500h, or Concurrent CP/M at offset zero. DL=80h
+; CP/M and MP/M enter at 2500h, Concurrent CP/M at zero. DL=80h
 ; identifies the hard disk. Set DS from the optional DATA descriptor.
 ; ----------------------------------------------------------------------
 enter_system:
 	mov	dl,80h
-	cmp	byte ptr concurrent_flag,0h
-	jz	set_system_data
-	mov	cs:word ptr system_entry,0h
-set_system_data:
 	cmp	byte ptr data_descriptor,2h
 	jnz	loc_0101
 	mov	ds,word ptr data_base
@@ -191,6 +190,10 @@ select_drive:
 	mov	cl,0eh
 	mov	dx,0h
 	jmps	bdos_call
+open_alternate:
+	mov	di,offset system_name
+	mov	cx,4h
+	rep	movsw
 open_file:
 	mov	cl,0fh
 	mov	dx,offset system_fcb
@@ -220,13 +223,12 @@ fatal_error:
 halt_loader:
 	jmps	halt_loader
 
+loader_data	equ	offset $
 	dseg
-	org	15dh
+	org	loader_data
 
 loading_message	db	0dh,0ah,4ch,6fh,61h,64h,69h,6eh,67h,20h,24h ; ..Loading $
-missing_message	db	0dh,0ah,4eh,6fh,20h,43h,50h,4dh,2eh,53h,59h,53h,20h,6fh,72h,20h ; ..No CPM.SYS or 
-	db	43h,43h,50h,4dh,2eh,53h,59h,53h,20h,66h,69h,6ch,65h,20h,6fh,6eh ; CCPM.SYS file on
-	db	20h,74h,68h,65h,20h,68h,61h,72h,64h,20h,64h,69h,73h,6bh,24h ;  the hard disk$
+missing_message	db	0dh,0ah,'No CPM.SYS, CCPM.SYS or MPM.SYS$'
 read_error_message	db	0dh,0ah,0ah,48h,61h,72h,64h,20h,64h,69h,73h,6bh,20h,65h,72h,72h ; ...Hard disk err
 	db	6fh,72h,20h,69h,6eh,20h,72h,65h,61h,64h,69h,6eh,67h,20h,24h ; or in reading $
 format_message	db	0dh,0ah,0ah,55h,6eh,61h,62h,6ch,65h,20h,74h,6fh,20h,6ch,6fh,61h ; ...Unable to loa
@@ -237,12 +239,12 @@ reboot_message	db	0dh,0ah,20h,20h,20h,20h,49h,6eh,73h,65h,72h,74h,20h,53h,59h,53
 	db	41h,3ah,0dh,0ah,20h,20h,20h,20h,74h,68h,65h,6eh,20h,50h,52h,45h ; A:..    then PRE
 	db	53h,53h,20h,43h,74h,72h,6ch,2fh,41h,6ch,74h,2fh,44h,65h,6ch,2eh ; SS Ctrl/Alt/Del.
 	db	2eh,2eh,24h ; ..$
-concurrent_flag	db	0h
 system_fcb	db	0h
 system_name	db	43h,50h,4dh,20h,20h,20h,20h,20h ; CPM     
 system_extension	db	53h,59h,53h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h ; SYS.............
 	db	0h,0h,0h,0h,0h,0h,0h,0h
-concurrent_name	db	43h,43h,50h,4dh,20h,20h,20h,20h ; CCPM    
+concurrent_name	db	'CCPM    '
+mpm_name	db	'MPM     '
 progress_count	db	0h
 command_header	db	0h
 code_paragraphs	dw	0h
@@ -258,6 +260,8 @@ data_base	dw	0h
 	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
 	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
 	db	0h,0h
+; Keep the stack and BDOS dispatch table at their fixed offsets.
+	db	0,0,0,0,0,0,0,0,0,0,0
 load_stack	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
 	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
 	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
@@ -943,15 +947,18 @@ bd_dwritn:
 	mov	bx,offset bd_bad_sector_vector
 	jmp	bd_error
 bd_stdirt:
-	mov	bx,word ptr bd_dircnt
+	call	large_directory
+	nop
 	mov	cl,2h
 	shr	bx,cl
 	mov	word ptr bd_tgsect,bx
 	mov	word ptr bd_dirsct,bx
 ; Convert the current record position to BIOS track and sector.
 bd_trsset:
-	mov	ax,word ptr bd_tgsect
-	mov	dx,0h
+	call	large_record
+	nop
+	nop
+	nop
 	div	word ptr bd_spt
 	push	dx
 	mov	cx,ax
@@ -1002,15 +1009,32 @@ bd_chkblk:
 	or	bx,bx
 	ret
 bd_bltsct:
-	mov	cl,byte ptr bd_bsh
-	mov	bx,word ptr bd_tgsect
-	shl	bx,cl
-	mov	word ptr bd_btsect,bx
-	mov	al,byte ptr bd_curcnt
-	and	al,byte ptr bd_blm
-	or	bl,al
-	mov	word ptr bd_tgsect,bx
-	ret
+	jmp	large_block
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
 bd_extpnt:
 	mov	bx,word ptr bd_inpara
 	add	bx,0ch
@@ -2390,38 +2414,65 @@ bios_stack	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
 bios_stack_top	dw	0h
 record_in_block	db	0h
 byte_in_block	dw	0h
-allocation_vector	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
-	db	0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h,0h
+	cseg
+	org	15cch
+large_directory:
+	xor	ax,ax
+	mov	word ptr .bd_tgshi,ax
+	mov	bx,word ptr bd_dircnt
+	ret
+large_record:
+	mov	ax,word ptr bd_tgsect
+	mov	dx,word ptr .bd_tgshi
+	ret
+large_block:
+	mov	cl,byte ptr bd_bsh
+	mov	bx,word ptr bd_tgsect
+	xor	dx,dx
+large_shift:
+	shl	bx,1
+	rcl	dx,1
+	dec	cl
+	jnz	large_shift
+	mov	word ptr .bd_tgshi,dx
+	mov	word ptr bd_btsect,bx
+	mov	al,byte ptr bd_curcnt
+	and	al,byte ptr bd_blm
+	or	bl,al
+	mov	word ptr bd_tgsect,bx
+	ret
+; Fill the remaining old bitmap area; keep the six-KiB disk payload fixed.
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0
+	dseg
+	org	17cch
 
 ; ----------------------------------------------------------------------
 ; The directory buffer continues beyond the serialized image. The block

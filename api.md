@@ -103,7 +103,7 @@ Evidence: [disk tools](commands/disk/), [DFORM](commands/dform/dform.a86),
 [CHKCPMFS raw backend](commands/chkcpmfs/rawio.a86),
 [HDMAINT gateway](commands/hdmaint/hdmaint.a86), [loaders](commands/hdmaint/).
 An identical numeric address in a loader's own segment is **not** automatically
-a kernel dependency (for example `ldlarge.a86` allocation storage at `2200h`).
+a kernel dependency (for example `loader.a86` allocation storage at `2200h`).
 Likewise command-local dispatch tables and PRINT's own resident slots are not
 kernel fields.
 

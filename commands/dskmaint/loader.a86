@@ -9,8 +9,8 @@
 ;
 ;	Build:	cpm86_asm86 loader	(writes loader.h86)
 ;
-;	It reads the directory (track 1), looks for CPM.SYS and then for
-;	CCPM.SYS, loads the first one it finds and jumps to it.  The files are
+;	It reads the directory and tries CPM.SYS, CCPM.SYS, then MPM.SYS.
+;	CP/M and MP/M enter at 2500h, CCP/M at zero. The files are
 ;	CMD files: the 128 byte header is skipped and the group descriptor
 ;	gives the segment to load at and to start in.  Anything missing or
 ;	unreadable prints a message and stops.
@@ -45,6 +45,10 @@ start:	mov	ax,cs
 	mov	nameptr,offset ccpmfile
 	mov	msgptr,offset msgccpm
 	mov	entry,0
+	call	trysys
+	mov	nameptr,offset mpmfile
+	mov	msgptr,offset msgmpm
+	mov	entry,2500h
 	call	trysys
 	mov	si,offset msgnone
 	jmp	fatal
@@ -519,9 +523,11 @@ credits	db	'M537qNYQ',18h,58h,50h,15h
 ; Name templates: user, name and type, extent number.
 cpmfile	db	0,'CPM     SYS',0
 ccpmfile	db	0,'CCPM    SYS',0
+mpmfile	db	0,'MPM     SYS',0
 msgcpm	db	'Loading CPM.SYS.',0
 msgccpm	db	'Loading CCPM.SYS.',0
-msgnone	db	'*** Cannot find CPM.SYS or CCPM.SYS ***',0dh,0ah
+msgmpm	db	'Loading MPM.SYS.',0
+msgnone	db	'*** Cannot find CPM.SYS, CCPM.SYS or MPM.SYS ***',0dh,0ah
 	db	'Try another diskette.',0dh,0ah,0
 msgread	db	0dh,0ah,0ah
 	db	'*** Error while reading System File ***',0dh,0ah

@@ -1,6 +1,4 @@
-; HDMAINT 1.1 embedded bootsect - reconstructed from base/hdmaint.cmd.
-; Real instructions retain the original layout; make check verifies every byte.
-; Later OEM boot sources explain the design but are not substituted here.
+; Partition bootstrap. Load the disk label and the full 6 KiB loader.
 
 ; Absolute far-transfer target (declaration only).
 	cseg	7c0h
@@ -40,7 +38,7 @@ normalized_entry:
 	mov	cx,5h
 
 ; ----------------------------------------------------------------------
-; Read twelve sectors starting at sector 4 of the partition start cylinder
+; Read thirteen sectors starting at sector 4 of the partition start cylinder
 ; into 3000:0000h. Sector 4 is the label; the system loader follows at 3020:0.
 ; Retry five times, accepting corrected ECC status 11h.
 ; ----------------------------------------------------------------------
@@ -49,7 +47,7 @@ read_loader:
 	mov	es,ax
 	mov	bx,0h
 	mov	ah,2h
-	mov	al,0ch
+	mov	al,0dh
 	mov	dx,word ptr [si]
 	push	cx
 	mov	cx,word ptr 2h[si]

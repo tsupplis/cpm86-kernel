@@ -7,7 +7,7 @@ GENCMD=cpm86_gencmd
 H862BIN=h862bin
 BIN2ASM=bin2asm
 
-IMAGES=mbr.bin bootsect.bin loader.bin ldlarge.bin btlarge.bin
+IMAGES=mbr.bin bootsect.bin loader.bin
 INCS=$(IMAGES:.bin=.inc)
 
 TOOLS=hdmaint.cmd
@@ -42,8 +42,6 @@ hdmaint.h86: %.h86: %.a86 hdboot.inc $(INCS) Makefile
 %.inc: %.bin Makefile
 	$(BIN2ASM) -m -f $@ $<
 
-hdmaint.h86: ldlarge.inc btlarge.inc
-
 check: $(TOOLS) $(IMAGES)
 	python3 test/check_maintained.py
 	python3 test/check_templates.py
@@ -51,6 +49,7 @@ check: $(TOOLS) $(IMAGES)
 	python3 test/check_numbers.py
 	python3 test/check_capacity.py
 	python3 test/check_mbr.py
+	python3 test/renew.py
 
 clean:
 	rm -f *.cmd *.obj *.h86 *.sym *.lst *.prn *.log $(IMAGES) $(INCS)
