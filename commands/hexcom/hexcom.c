@@ -447,6 +447,17 @@ main (int argc, char **argv)
   if (NULL != dot && (0 == strcmp (dot, ".hex") || 0 == strcmp (dot, ".HEX")))
     *dot = '\0';
 
+#ifdef __CPM__
+  /* A drive or extension alone leaves the CP/M filename blank. */
+  {
+    const char *name = base;
+    if (name [0] && name [1] == ':')
+      name += 2;
+    if (!name [0] || name [0] == '.' || name [0] == ' ')
+      fatal_load ("INVALID FILE NAME", TPA);
+  }
+#endif
+
   (void)xstrcpy(srcname, base, sizeof (srcname));
   (void)xstrcat(srcname, ".hex", sizeof (srcname));
 

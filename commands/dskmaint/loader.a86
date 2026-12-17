@@ -45,87 +45,82 @@ start:	mov	ax,cs
 	mov	nameptr,offset ccpmfile
 	mov	msgptr,offset msgccpm
 	mov	entry,0
-	mov	gaplimit,3		; historical CCP/M extent-search allowance
 	call	trysys
 	mov	si,offset msgnone
 	jmp	fatal
 
-; Look for the file at nameptr.  Returns if there is none; otherwise it loads
-; all the extents it can find and does not return.
+; Return only if the name is absent. Once found, require every record
+; covered by the CMD descriptors before transferring control.
 trysys:	call	finddir
 	jz	found
 	ret
 
-found:	call	loadfirst
-
-again:	call	finddir
-	jnz	nextno
-	mov	al,gaplimit
-	mov	gaps,al
-	call	loadext
-
-nextno:	call	bumpext
-	dec	gaps
-	jnz	again
-	jmp	go
-
-; Print the message, find the first extent and load it.  The name is then
-; compared with its extent number as well; the first extent is 0 or 1.
-loadfirst:
-	mov	si,msgptr
+found:	mov	si,msgptr
 	call	puts
-	inc	cmplen
-	call	finddir
-	jz	first
+	inc	cmplen		; include EX; finddir also checks S2
+; Directory entries cover one or two logical 16K extents. EX identifies
+; the last logical extent represented, RC its valid count of 128-byte
+; records. Only the final directory entry can have a short record count.
+extent:	call	finddir
+	jz	haveext
+	cmp	exmask,0
+	je	noextent
 	call	bumpext
 	call	finddir
-	jz	first
-	mov	si,offset msgread
-	jmp	fatal
-
-first:	call	bumpext
+	jz	haveext
+noextent:
+	jmp	badcmd
+haveext:
 	mov	di,dirent
-	mov	ax,10h[di]
-	call	blocknum
-	call	seekblk
-	call	gethdr
-	mov	si,80h
-	call	copyblk
-	sub	loadseg,8
+	xor	ax,ax
+	mov	al,15[di]
+	cmp	al,128
+	ja	shortfile
+	mov	bl,12[di]
+	and	bl,exmask
+	jz	gotrc
+	add	ax,128
+gotrc:	mov	extrecs,ax
 	mov	bx,10h
+blkloop:
+	cmp	extrecs,0
+	je	endext
+	mov	di,dirent
+	mov	ax,[bx+di]
+	call	blocknum
+	or	ax,ax
+	jz	shortfile
+	push	bx
+	call	seekblk
+	xor	si,si
+	cmp	loadseg,0
+	jne	loadedhdr
+	call	gethdr
+	mov	si,80h		; skip the header in the first block
+loadedhdr:
+	call	copyblk
+	pop	bx
+	cmp	needed,0
+	je	complete
 	add	bx,blkwidth
-	mov	cx,slots
-	dec	cx
-	call	loadblks
-	ret
-
-; Load an extent using its byte or word allocation entries. Zero ends it.
-loadext:
+	cmp	bx,20h
+	jb	blkloop
+endext:	; An incomplete directory entry cannot precede more file data.
+	mov	di,dirent
+	cmp	byte ptr 15[di],128
+	jne	shortfile
+	mov	al,12[di]
+	and	al,exmask
+	cmp	al,exmask
+	jne	shortfile
+	call	bumpext
 	mov	al,'.'
 	call	putc
-	mov	bx,10h
-	mov	cx,slots
-
-loadblks:
-	add	bx,dirent
-
-blkloop:
-	mov	ax,[bx]
-	call	blocknum
-	test	ax,ax
-	jnz	doblk
+	jmp	extent
+shortfile:
+	jmp	badcmd
+complete:
 	jmp	go
-
-doblk:	push	bx
-	push	cx
-	call	seekblk
-	sub	si,si
-	call	copyblk
-	pop	cx
-	pop	bx
-	add	bx,blkwidth
-	loop	blkloop
-	ret
 
 ; Read the directory and mask each entry so that it can be compared with a
 ; plain name: the low nibble of the user byte goes, so any user 0..15 reads as
@@ -164,25 +159,50 @@ dirloop:
 	mov	cx,cmplen
 	repe	cmpsb
 	pop	cx
-	jz	dirret
+	jnz	dirnext
+	cmp	cmplen,12
+	je	dirret
+	mov	di,dirent
+	mov	al,14[di]
+	and	al,3fh
+	cmp	al,extenthi
+	je	dirret
+dirnext:
 	add	dirent,20h
 	loop	dirloop
 	or	al,0ffh
 
 dirret:	ret
 
-; Copy the block in the allocation buffer, less the first si bytes, to loadseg:0
-; and step loadseg on by one block.
+; ES:0 receives only valid file records, capped at the remaining CMD group
+; paragraphs. The first record is the header and never enters the target.
 copyblk:
-	mov	cx,blksize
-	sub	cx,si
-	add	si,blkaddr
-	sub	di,di
+	mov	ax,blkpar
+	mov	cl,3
+	shr	ax,cl
+	cmp	ax,extrecs
+	jbe	blocksizeok
+	mov	ax,extrecs
+blocksizeok:
+	sub	extrecs,ax
+	shl	ax,cl
+	or	si,si
+	jz	payload
+	sub	ax,8
+payload:
+	cmp	ax,needed
+	jbe	copyok
+	mov	ax,needed
+copyok:	sub	needed,ax
 	mov	es,loadseg
+	add	loadseg,ax
+	mov	cl,4
+	shl	ax,cl
+	mov	cx,ax
+	add	si,blkaddr
+	xor	di,di
 	cld
 	rep	movsb
-	mov	ax,blkpar
-	add	loadseg,ax
 	ret
 
 ; Select geometry from the boot sector retained at 0000:7C00.
@@ -194,6 +214,7 @@ getgeom:
 	cmp	es:byte ptr .7dffh,1
 	jnz	geomlarge
 	mov	ax,800h
+	mov	exmask,1
 	jmp	geomset
 geomlarge:
 	cmp	es:byte ptr .7dfeh,1
@@ -207,11 +228,13 @@ geomlarge:
 	mov	spt,18
 	mov	reserved,36
 	mov	ax,1000h
+	mov	exmask,1
 	jmp	geomwide
 geom1200:
 	mov	spt,15
 	mov	reserved,30
 	mov	ax,1000h
+	mov	exmask,1
 	jmp	geomwide
 geom720:
 	mov	spt,9
@@ -220,11 +243,9 @@ geom720:
 geomwide:
 	mov	cylinders,80
 	mov	blkwidth,2
-	mov	slots,8
 	mov	dircount,256
 	mov	dirsects,16
 geomset:
-	mov	blksize,ax
 	mov	cl,4
 	shr	ax,cl
 	mov	blkpar,ax
@@ -288,6 +309,38 @@ blockret:
 ; the code goes to and starts in.  A second group, if any, gives the data
 ; segment, else it is the same one.
 gethdr:	mov	bx,blkaddr
+	cmp	byte ptr [bx],1
+	jnz	badcmd
+	mov	ax,3[bx]
+	cmp	ax,51h
+	jb	badcmd
+	mov	dx,entry	; CODE must contain the selected entry point
+	mov	cl,4
+	shr	dx,cl
+	cmp	1[bx],dx
+	jbe	badcmd
+	; Sum file-backed lengths of the CMD group descriptors. Validate the
+	; entire contiguous destination against the resident loader once.
+	mov	di,bx
+	mov	cx,8
+	xor	dx,dx
+hdrgroup:
+	cmp	byte ptr [di],0
+	je	hdrend
+	add	dx,1[di]
+	jc	badcmd
+	add	di,9
+	loop	hdrgroup
+hdrend:	mov	needed,dx
+	add	ax,dx
+	jc	badcmd
+	mov	dx,cs
+	cmp	ax,dx
+	jbe	cmdok
+badcmd:
+	mov	si,offset msgread
+	jmp	fatal
+cmdok:
 	mov	ax,3[bx]
 	mov	entryseg,ax
 	mov	loadseg,ax
@@ -303,7 +356,11 @@ hdrdata:
 bumpext:
 	mov	si,nameptr
 	inc	byte ptr 0ch[si]
-	ret
+	cmp	byte ptr 0ch[si],32
+	jb	extret
+	mov	byte ptr 0ch[si],0
+	inc	extenthi
+extret:	ret
 
 fatal:	call	puts
 
@@ -425,7 +482,6 @@ eggret:	ret
 loader_data equ	offset $
 	dseg
 	org	loader_data
-blksize	dw	0			; allocation block, in bytes
 blkpar	dw	0			; and in paragraphs
 blksec	dw	0			; and in sectors
 spt	dw	8			; sectors per track
@@ -435,15 +491,16 @@ datseg	dw	0			; segment for ds and es at the start
 nameptr	dw	0			; name being looked for
 msgptr	dw	0			; its 'Loading' message
 cmplen	dw	0ch			; bytes of the name to compare
-gaplimit db	2			; CP/M=2, CCP/M=3 after a found extent
-gaps	db	2			; missing extents in a row that end it
 dirent	dw	0			; directory entry found
 loadseg	dw	0			; where the next block goes
 blkaddr	dw	0			; block inside the track buffer
 cylinders dw	40
 reserved dw	8
 blkwidth dw	1
-slots	dw	16
+extrecs	dw	0			; valid records remaining in this entry
+needed	dw	0			; CMD paragraphs still to copy
+exmask	db	0
+extenthi db	0
 dircount dw	64
 dirsects dw	4
 sector	dw	0
