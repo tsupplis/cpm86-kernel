@@ -94,6 +94,11 @@ blkloop:
 	call	blocknum
 	or	ax,ax
 	jz	shortfile
+	cmp	loadseg,0
+	je	buffered
+	call	readrun
+	jnc	blockdone
+buffered:
 	push	bx
 	call	seekblk
 	xor	si,si
@@ -104,6 +109,7 @@ blkloop:
 loadedhdr:
 	call	copyblk
 	pop	bx
+blockdone:
 	cmp	needed,0
 	je	complete
 	add	bx,blkwidth
@@ -200,13 +206,13 @@ payload:
 copyok:	sub	needed,ax
 	mov	es,loadseg
 	add	loadseg,ax
-	mov	cl,4
+	; CL is still 3, eight words per paragraph.
 	shl	ax,cl
 	mov	cx,ax
 	add	si,blkaddr
 	xor	di,di
 	cld
-	rep	movsb
+	rep	movsw
 	ret
 
 ; Select geometry from the boot sector retained at 0000:7C00.
@@ -390,8 +396,64 @@ go:	call	egg
 	mov	dl,0
 	jmpf	cs:dword ptr entry
 
-; Read allocation block AX into the block buffer. Reading individual sectors
-; handles blocks crossing a track or the reversed second-side boundary.
+; After GETHDR validated the destination, combine adjacent full blocks
+; within this directory entry. Never read past RC, the CMD lengths or
+; a physical DMA page. Leave BX at the last consumed map entry.
+; Carry requests the buffered path with the original AX and BX.
+readrun:
+	mov	es,loadseg
+	push	ax
+	mov	si,ax			; next expected allocation number
+	mov	di,loadseg
+	and	di,0fffh		; paragraphs into the DMA page
+	xor	dx,dx			; sectors in this run
+runblock:
+	mov	ax,blkpar
+	cmp	needed,ax
+	jb	runend
+	add	di,ax
+	cmp	di,1000h
+	ja	runend
+	mov	cl,3
+	shr	ax,cl
+	cmp	extrecs,ax
+	jb	runend
+	sub	extrecs,ax
+	mov	ax,blkpar
+	sub	needed,ax
+	add	loadseg,ax
+	add	dx,blksec
+	add	bx,blkwidth
+	cmp	bx,20h
+	jae	runend
+	push	di
+	mov	di,dirent
+	mov	ax,[bx+di]
+	pop	di
+	call	blocknum
+	or	ax,ax
+	jz	runend
+	inc	si
+	cmp	ax,si
+	je	runblock
+runend:	pop	ax
+	or	dx,dx
+	jnz	rundma
+	stc
+	ret
+rundma:	sub	bx,blkwidth
+	push	bx
+	mov	cx,dx
+	mul	blksec
+	add	ax,reserved
+	xor	bx,bx
+	call	reades
+	pop	bx
+	clc
+	ret
+
+; Read allocation block AX into the block buffer. READSPAN handles track
+; boundaries, including the reversed second side.
 seekblk:
 	mul	blksec
 	add	ax,reserved
@@ -404,14 +466,35 @@ seekblk:
 ; AX = logical sector, BX = destination, CX = count. ES becomes DS.
 ; Preserve the request across BIOS calls and bound controller retries.
 readspan:
-	mov	sector,ax
-	mov	remaining,cx
 	push	ds
 	pop	es
+reades:	mov	sector,ax
+	mov	remaining,cx
 readnext:
 	mov	ax,sector
 	xor	dx,dx
 	div	spt
+	; Stop at the end of this side, the request or the DMA page.
+	; Scratch is sector aligned. READRUN has already bounded
+	; its potentially unaligned destination to this DMA page.
+	mov	si,spt
+	sub	si,dx
+	cmp	si,remaining
+	jbe	pagecap
+	mov	si,remaining
+pagecap:
+	mov	di,es
+	mov	cl,4
+	shl	di,cl
+	add	di,bx
+	jz	sized		; start of a fresh 64 KiB page
+	neg	di
+	mov	cl,9
+	shr	di,cl
+	cmp	si,di
+	jbe	sized
+	mov	si,di
+sized:	mov	chunk,si
 	mov	cl,dl
 	inc	cl
 	xor	dx,dx
@@ -430,7 +513,8 @@ rdretry:
 	push	bx
 	push	cx
 	push	dx
-	mov	ax,0201h
+	mov	ax,chunk
+	mov	ah,02h
 	int	13h
 	pop	dx
 	pop	cx
@@ -444,15 +528,25 @@ rdretry:
 	pop	dx
 	pop	cx
 	pop	bx
-	dec	tries
+	cmp	chunk,1		; some controllers reject a span
+	je	single
+	mov	chunk,1		; retry the original sector from scratch
+	jmps	rdretry
+single:	dec	tries
 	jnz	rdretry
 	mov	si,offset msgread
 	jmp	fatal
 readok:
-	add	bx,200h
-	inc	sector
-	dec	remaining
-	jnz	readnext
+	mov	ax,chunk	; BIOS need not preserve AL
+	add	sector,ax
+	mov	cl,9
+	shl	ax,cl
+	add	bx,ax
+	mov	ax,chunk
+	sub	remaining,ax
+	jz	spanend
+	jmp	readnext
+spanend:
 	ret
 
 putc:	mov	bh,0
@@ -509,6 +603,7 @@ dircount dw	64
 dirsects dw	4
 sector	dw	0
 remaining dw	0
+chunk	dw	0
 oldtable dw	0,0			; saved INT 1Eh far pointer
 disktable db	0,0,0,0,0,0,0,0,0,0,0		; private BIOS diskette parameters
 tries	db	0
