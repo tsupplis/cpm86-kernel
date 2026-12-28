@@ -49,5 +49,8 @@ Ten checks cover symbolic placement in full and DPB-only modes; ten reject
 malformed ORG operands. `tests/pcold.def` retains the pre-ORG PC definition.
 This does not establish correctness for every geometry or error case.
 
-Distribution recipes and `tools/build_disk_tables.sh` use the rebuilt
-`commands/gendef/gendef.cmd`.
+The [kernel Makefile](../../kernel/Makefile) runs `gendef.cmd` directly
+under emu2 in the kernel directory. It generates the full Apple tables
+from `apdisks.def` with `$C` and only the PC parameter blocks from
+`pcdisks.def` with `$BC`. Make requires the `No Error(s)` diagnostic
+and a nonempty `.lib` because GENDEF can leave partial output on error.

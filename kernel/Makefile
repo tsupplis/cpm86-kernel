@@ -1,5 +1,8 @@
 PYTHON ?= python3
 BINDINGS ?= ../tools/build_bindings.py
+EMU2 ?= emu2
+GENDEF_DIR ?= ../commands/gendef
+GENDEF = $(GENDEF_DIR)/gendef.cmd
 
 SYSTEMS = cpm.sys cpmorg.sys cpmexp.sys mbc816.sys mbcv20.sys ad88.sys
 BOOT ?= ../commands/dskmaint/bootsect.bin
@@ -39,15 +42,15 @@ $(WORK)/pce.cfg: $(PCE_CONFIG) Makefile
 	printf '%s\n' 'disk { drive=0 type="auto" file="os.img" optional=0 }' \
 	    'disk { drive=1 type="auto" file="data.img" optional=0 }' >> $@
 
-gendef: ../commands/gendef/gendef.cmd
+gendef: $(GENDEF)
 
 .PHONY: FORCE_GENDEF
 FORCE_GENDEF:
 
 # Approved exception B14. The kernel may invoke GENDEF to refresh
 # its gendef.cmd tool before generating apdisks.lib and pcdisks.lib.
-../commands/gendef/gendef.cmd: FORCE_GENDEF
-	$(MAKE) -C ../commands/gendef gendef.cmd
+$(GENDEF): FORCE_GENDEF
+	$(MAKE) -C $(GENDEF_DIR) gendef.cmd
 
 cpm.sys: cpm86.h86
 	cpm86_gencmd cpm86.h86 8080 "CODE[A51,M0000]"
@@ -96,9 +99,6 @@ ad88.h86: cpm.h86 ad88bios.h86
 	cat ad88bios.h86 >> $@
 
 ad88bios.h86: apdisks.lib
-
-apdisks.lib: apdisks.def ../tools/build_disk_tables.sh ../commands/gendef/gendef.cmd
-	sh ../tools/build_disk_tables.sh apdisks '$$C'
 
 cpm86.h86: cpm.h86 pcbios.h86
 	doscat cpm.h86 > cpm86.h86
@@ -157,10 +157,17 @@ bdosbind.equ: bdosexp.sym bdosbind.bnd $(BINDINGS) Makefile
 
 pcbioexp.h86: putexp.lib pc816.lib pc816x.lib ccpexp.equ bdosbind.equ lineedit.lib
 
-# GENDEF supplies DPBs only. Symbolic ORGs in PCDISKS.DEF use placement
-# constants defined by each BIOS; headers and buffers remain BIOS-owned.
-pcdisks.lib: pcdisks.def ../tools/build_disk_tables.sh ../commands/gendef/gendef.cmd
-	sh ../tools/build_disk_tables.sh pcdisks '$$BC'
+# Apple needs full tables. The PC BIOS supplies its own headers and buffers.
+apdisks.lib: GENDEF_FLAGS = $$C
+pcdisks.lib: GENDEF_FLAGS = $$BC
+
+# GENDEF can return success and leave a partial LIB after a definition error.
+apdisks.lib pcdisks.lib: %.lib: %.def $(GENDEF) Makefile
+	$(RM) $@
+	$(EMU2) $(GENDEF) $* '$(GENDEF_FLAGS)' > $*.log && \
+	    grep '^ *No Error(s)' $*.log && test -s $@ || \
+	    { cat $*.log; $(RM) $@ $*.log; exit 1; }
+	$(RM) $*.log
 
 pcbios.h86 pcbioexp.h86: pcfloppy.lib pcdisks.lib
 

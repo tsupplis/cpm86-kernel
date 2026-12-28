@@ -30,7 +30,7 @@ resolves those lists against the corresponding assembly maps.
 | [commands/](commands/Makefile) | Command builds, the HELP database, maintenance utilities and boot stages. Shared commands are local copies of the CCP/M-86 reference. |
 | [kernel/](kernel/Makefile) | CCP, BDOS and BIOS sources, symbol maps, generated tables and system files. |
 | [media/](media/Makefile) | Release packaging, disk definitions, PCE launchers, machine configurations and ROMs. |
-| [tools/](tools/README.md) | Build and packaging utilities, assembly maintenance and reconstruction tools. |
+| [tools/](tools/README.md) | Build and packaging utilities, assembly formatting and memory map tools. |
 | `base/`, `dev/`, `cpm80/` | Supplied binaries, development tools and 8080 programs. |
 | [tests/](tests/Makefile) | Integration checks and shared test inputs, including the RUNZ80 HELP prompt. |
 | `<component>/tests/` | Local tests and fixed fixtures. Generated test files belong in the owner's `tests/work/`. |

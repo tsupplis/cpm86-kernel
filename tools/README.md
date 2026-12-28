@@ -7,7 +7,6 @@ of each filename identifies its role.
 
 | Script | Purpose |
 | --- | --- |
-| `build_disk_tables.sh` | Run native GENDEF to generate disk tables |
 | `build_bindings.py` | Resolve an ordered list of typed ASM86 aliases against a symbol map |
 
 ### ASM86 bindings
@@ -111,7 +110,6 @@ cover guest partition creation, MBR preservation and boot selection.
 
 | Files | Purpose / entry point |
 | --- | --- |
-| `maint_asm_reconstruct.py`, `a86/` (18 modules) | One binary-reconstruction suite; `python3 tools/maint_asm_reconstruct.py` lists operations |
 | `maint_asm_style.py` | Explicit assembly formatting tool; not invoked by builds |
 | `maint_memory_map.py` | `python3 tools/maint_memory_map.py`: resolve mapping.md references against EXP symbol maps; diagnostic report, not a pass/fail test |
 
