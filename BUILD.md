@@ -85,8 +85,6 @@ The kernel retains its private inputs until `make -C kernel clean`.
   `commands/pip/tests/work/`. It is separate from the PIP copy tests.
 - `make -C commands/runz80 test ZEX=vectors` adds the Z80 reference vectors.
   See [RUNZ80](commands/runz80/README.md) for the longer exercisers.
-- `make -C tests test RECONSTRUCTION=1` runs the assembly reconstruction
-  tool's self-test in disposable copies instead of the OS integration suite.
 - Run a release launcher such as `./media/cpm86-320` or
   `./media/cpm86-exp-320` after `make media` for an interactive session.
   These launchers replace the former interactive Make shortcuts.
@@ -115,5 +113,4 @@ Put Make, standard Unix utilities, `unix2dos` and the
 `cmdinfo`, `cmdmod`, `bin2asm`, `h862bin` and emu2. Kernel bindings and
 disk tools use Python 3. Disk preparation uses cpmtools. Archives require
 `zip`. Tests also use NASM for probes, mtools for FAT fixtures, and
-`pce-ibmpc` and `psi` for emulation. The optional reconstruction suite
-uses `ndisasm`.
+`pce-ibmpc` and `psi` for emulation.

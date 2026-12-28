@@ -13,7 +13,6 @@ all: work
 work:
 	mkdir -p work
 
-# Keep optional reconstruction diagnostics separate from the OS regression.
 INPUTS = $(KERNEL)/os.img $(KERNEL)/os-native.img $(KERNEL)/pce.cfg $(KERNEL)/blank.raw \
       ../kernel/bdos.sym ../kernel/pcbios.sym ../kernel/bdosexp.sym ../kernel/pcbioexp.sym \
       ../commands/submit/submit.cmd ../commands/dskmaint/bootsect.bin ../commands/dskmaint/loader.bin \
@@ -21,10 +20,7 @@ INPUTS = $(KERNEL)/os.img $(KERNEL)/os-native.img $(KERNEL)/pce.cfg $(KERNEL)/bl
       ../commands/hdmaint/tests/test_check_capacity.py ../media/diskdefs ../tools/pack_floppy_order.py \
       test_hd_capacity.py test_disk_commands_live.py test_cpm86_floppy_boot.py test_exp_bridge.py test_editor_live.py
 
-test: all $(if $(filter 1,$(RECONSTRUCTION)),test_asm_reconstruction.py,$(INPUTS))
-ifeq ($(RECONSTRUCTION),1)
-	$(PYTHON) test_asm_reconstruction.py
-else
+test: all $(INPUTS)
 	$(PYTHON) test_hd_capacity.py
 	mkdir -p work/disk
 	$(PYTHON) test_disk_commands_live.py --sectors 9 --output work/disk --kernel "$(KERNEL)" --pce "$(PCE)"
@@ -33,7 +29,6 @@ else
 	cmp work/disk/os.img work/disk/data.img
 	$(PYTHON) test_cpm86_floppy_boot.py
 	$(PYTHON) test_exp_bridge.py --editor --images "$(KERNEL)" --pce "$(PCE)"
-endif
 
 clean:
 	$(RM) -r work

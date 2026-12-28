@@ -88,41 +88,24 @@ sector, installs the BIOS defaults and writes the startup field. Use it on
 a working image before physical track conversion. `make -C media clean`
 removes the generated templates and disk outputs.
 
-## Tests (`test_`)
+## Test locations
 
-| Files | Entry point / distinct coverage |
+See [BUILD.md](../BUILD.md) for the build order, prerequisites, test
+targets and the lifetime of private disks. The test scripts use the
+`test_` prefix and live with their inputs.
+
+| Owner | Tests |
 | --- | --- |
-| `test_kernel_baseline.py`, `kernel-baseline.json`, `test_kernel_guards.py` | `make check`: frozen references, byte-drift guards and guard self-tests |
-| `../commands/helphlp/test/test_help_style.py` | `make -C commands/helphlp check` verifies HELP source formatting |
-| `test_recovery.py` | Manual guest media and termination recovery with recprobe.asm and recstate.asm. Use `--ccp --variant cpm` or `--ccp --variant cpmexp` for drive abort, REN, TYPE and SUBMIT stack switching |
-| `test_bdos.py` | `make check` executes both BDOS dispatchers for memory allocation, partial and out-of-order free, nested exit, failed cleanup and disk protection on attribute changes |
-| `test_exp_loader_errors.py` | `make check` exercises the EXP loader with injected BDOS errors |
-| `test_asm_reconstruction.py` | `make check-reconstruction` exercises reconstruction in disposable copies |
-| `test_bios_layout.py` | `make check`: preserved BIOS sites, native hooks and module boundaries |
-| `test_floppy_mapping.py` | `make check`: execute floppy record/cache/CHS mapping |
-| `test_cpm86_rtc_date.py`, `test_century_display.py`, `test_editor.py` | `make check`: RTC conversion, century display and EXP line editor |
-| `../commands/disk/test/test_disk_commands.py` | `make check-disk`: execute DCOPY/DCOMP with synthetic devices |
-| `../commands/dform/test/check.py` | `make -C commands/dform check`: execute DFORM with synthetic devices |
-| `../tools/test_cpm86_disk_commands_live.py` | `make check-disk-live`: guest copy/compare of nine physical sectors; `--capacity 720/1440` checks native media, `--dskmaint` exercises menu format/verify/copy, `--format --sectors 8` checks 320K DFORM |
-| `test_cpm86_floppy_boot.py` | `make check-floppy-live`: both BIOSes, four formats, boot and persisted writes |
-| `test_hd_capacity.py` | `make check-hd-capacity`: execute HD capacity/address calculations |
-| `test_exp_bridge.py`, `test_editor_live.py` | `make check-exp-live`: 8080 execution and keyboard/display checks; script options select CPU/media |
-| `test_hd_volume.py` | Manual: occupied HD, disk-full writes/readback and partition guards |
-| `test_hd_repair.py` | Manual: cold boot and metadata repair using an HD-volume fixture |
-| `../tools/test_cpm86_hdmaint_live.py` | Manual: guest partition creation, MBR preservation and volume geometry |
-| `../tools/test_cpm86_hdmaint_mbr.py` | Manual: boot selection/deletion and DOS/CP/M boot; requires a DOS source disk |
-| `test_hd_floppy.py` | Manual: production 720K/1440K images with an occupied HD fixture; checks combined media access |
+| [Kernel](../kernel/tests/) | Pinned baselines, BIOS layout, BDOS, EXP loader, floppy mapping, RTC, century display, editor and guard self-tests |
+| [Commands](../commands/Makefile) | Each command has a local `tests/` directory. GENCMD and RUNZ80 also build test programs there. |
+| [Integration](../tests/Makefile) | Hard-disk capacity, DCOPY/DCOMP in PCE, floppy boot and write persistence, EXP execution and editor input |
+| [Media](../media/Makefile) | Read back development tools on five release disks. The optional [HD and floppy probe](../media/tests/test_hd_floppy.py) needs an occupied hard-disk fixture. |
 
-For HD fixture creation and maintenance commands see
-[HDMAINT validation](../commands/hdmaint/README.md). The combined-media check is:
-
-```
-python3 tools/test_hd_floppy.py --fixture /absolute/path/to/hd-volume-fixture
-```
-
-Build the four standard/EXP 720K/1440K AT images first. The fixture must contain
-`hard.img` and `hdtest.cmd` from `test_hd_volume.py`; private copies are used.
-These HD checks are not replacements for the native floppy or command tests.
+The manual [recovery probe](../tests/test_recovery.py) uses `recprobe.asm`
+and `recstate.asm` from the same directory. The [HD volume probe](../tests/test_hd_volume.py)
+uses `--system cpm` for this project. Its disposable volume is the input
+to the [repair probe](../tests/test_hd_repair.py). The [HDMAINT tests](../BUILD.md#optional-diagnostics)
+cover guest partition creation, MBR preservation and boot selection.
 
 ## Maintenance (`maint_`)
 

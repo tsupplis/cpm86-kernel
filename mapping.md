@@ -249,7 +249,7 @@ BDOS, preserving the CCP DIR patch at `0A40h`. The EXP BDOS uses
 `0A56h`–`0A64h`. The table above includes these helpers.
 `TGSHI` uses the previously reserved word at `24B8h`; subsequent system
 variables retain their addresses. Native floppy hook targets and preserved unrelated instructions are checked
-by `tools/test_bios_layout.py`.
+by `kernel/tests/test_bios_layout.py`.
 
 ### BDOS corrections
 
@@ -287,7 +287,7 @@ Read errors still use the pending request. Both paths preserve the same
 operator response flags. The BIOS vector table, pointer slots, resident end
 and floppy hooks retain their addresses. The frozen BIOS is unchanged.
 The `accepted-read` and `other-drive-retry` cases in
-[the recovery suite](tools/test_recovery.py) check disk contents and
+[the recovery suite](tests/test_recovery.py) check disk contents and
 the reported drive and track on disposable media.
 
 ### Optional BIOS RTC date
@@ -322,7 +322,7 @@ The call clears carry first for BIOSes that leave it unchanged on success
 ([RBIL](https://fd.lod.bz/rbil/interrup/bios/1a04.html)). `FFFFh` sentinels in
 CX/DX detect unsupported no-op replies even when carry is clear.
 
-`tools/test_cpm86_rtc_date.py`, included in `make check`, tests 25 simulated BIOS replies
+`kernel/tests/test_cpm86_rtc_date.py`, included in `make -C kernel test`, tests 25 simulated BIOS replies
 per kernel, including fallback, calendar validation and register/flag preservation.
 PCE boot and DIR checks cover both variants with RTC enabled and
 disabled. Tests without ATINIT also verify the BIOS-initialized date directly.

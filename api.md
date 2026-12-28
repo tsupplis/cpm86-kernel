@@ -78,7 +78,7 @@ Both BIOSes retain the existing BIOS entry points, 160K/320K DPB slots and
 resident code are appended. Hard-disk geometry handling is unchanged.
 
 The old runtime patch package is retired. Its instruction-replacement layout
-is not an API supported by the native BIOS. `tools/test_bios_layout.py` verifies the
+is not an API supported by the native BIOS. `kernel/tests/test_bios_layout.py` verifies the
 native hook targets, preserved unrelated instructions and module boundaries.
 
 ## Raw disk and hardware contracts

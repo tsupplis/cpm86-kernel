@@ -86,4 +86,4 @@ PL/M-86 X304. The source is correct; the compiler is a different build from DRI'
 Compiles with 0 warnings and 0 errors. All 20 procedures present in the same order as the
 original.
 
-Run `make check` to exercise SUBMIT under emu2 and verify the generated queue.
+Run `make test` to exercise SUBMIT under emu2 and verify the generated queue.

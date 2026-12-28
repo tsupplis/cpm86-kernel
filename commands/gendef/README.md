@@ -18,8 +18,8 @@ operands are rejected; existing definitions without ORG are unchanged.
 The PC BIOS defines `FD160`, `FD320` and `FDTABLES`, then includes
 `pcdisks.lib` directly. No intermediate extraction or format copies are used.
 
-Run `make` to build and `make check` to compare generated LIB files with
-the shipped tool under emu2. Build with the same Intel PL/M-86 / ASM86 / LINK86 / LOC86 / OH86
+Run `make` to build and `make test` to validate generated tables
+under emu2. Build with the same Intel PL/M-86 / ASM86 / LINK86 / LOC86 / OH86
 and GENCMD tools used by `commands/ed`. The Makefile derives the DATA
 base and minimum allocation from the locator map. Sources originate in
 `ossrc/mpm862sr/D8`; module order follows `gendef.cpm`.
@@ -41,16 +41,13 @@ reports group enlargement and no explicit start address; GENCMD starts CODE
 at zero through the startup jump. These diagnostics are retained in listings.
 The rebuilt CMD differs from the shipped binary in compiler output/layout.
 
-Under emu2, `make check` passes 50 checks across the PC and Apple
-format definitions and a skewed format with a DPB alias. Default, $C, $O,
-$Z and $COZ output remains byte-identical to the shipped tool, including
-CP/M record padding. Adding B retains exactly the corresponding DPB
-assembler statements and aliases, with no other emitted structures.
+Under emu2, `make test` runs 35 checks. For the PC, Apple and skewed
+definitions, it extracts DPBs and aliases from the full output of the
+rebuilt tool and compares them with DPB-only output. Each input is tested
+with the default options, $C, $O, $Z and $COZ.
 Ten checks cover symbolic placement in full and DPB-only modes; ten reject
-malformed ORG operands. `pcold.def` retains the pre-ORG PC definition for
-comparison with the original generator.
+malformed ORG operands. `tests/pcold.def` retains the pre-ORG PC definition.
 This does not establish correctness for every geometry or error case.
 
 Distribution recipes and `tools/build_disk_tables.sh` use the rebuilt
-`commands/gendef/gendef.cmd`. The original `base/gendef.cmd` remains the
-reference used by `make check`.
+`commands/gendef/gendef.cmd`.

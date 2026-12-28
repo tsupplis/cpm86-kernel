@@ -86,7 +86,7 @@ ATINIT can still set the clock later.
 
 The [RTC layout](mapping.md#optional-bios-rtc-date) shows the original
 three-byte call site and the 214 bytes of reclaimable initialization space.
-[RTC tests](tools/test_cpm86_rtc_date.py) cover 25 firmware replies per BIOS.
+[RTC tests](kernel/tests/test_cpm86_rtc_date.py) cover 25 firmware replies per BIOS.
 
 ### Year 2000 leap year
 
@@ -101,7 +101,7 @@ four, even though the cold-start RTC routine accepted that date.
 The existing four-year rule still lacks the Gregorian exceptions for 1900
 and 2100. The 17-byte clock, TOD, century selection and two-digit input
 policy are unchanged. At the time, both images remained 19,584 bytes.
-The [RTC tests](tools/test_cpm86_rtc_date.py) passed years 99, 00, 01 and 04
+The [RTC tests](kernel/tests/test_cpm86_rtc_date.py) passed years 99, 00, 01 and 04
 on each BIOS and all 50 RTC cases. Binary and symbol comparisons confirmed
 the four-byte change and fixed addresses. `make check` passed.
 
@@ -121,7 +121,7 @@ rendered AL and comparison flags. The existing `STOSB` updates the display
 cache. Clock storage, timer advancement, RTC handling, TOD and ATINIT
 are unchanged.
 
-[Display tests](tools/test_century_display.py) exercise both characters for
+[Display tests](kernel/tests/test_century_display.py) exercise both characters for
 all 100 years with equal and unequal cached values, plus ordinary text.
 The 401 cases per kernel check state, registers, flags and resident bounds.
 The hook and helper were the only changed regions. Both images still
@@ -183,9 +183,9 @@ pointers and floppy hooks retain their addresses. The standard and EXP
 images remained 20,096 and 25,728 bytes respectively. Each changed in 55
 byte positions. The frozen image stayed byte-identical.
 
-Both new cases in [test_recovery.py](tools/test_recovery.py) passed on
+Both new cases in [test_recovery.py](tests/test_recovery.py) passed on
 both builds. They check the output and guard files on B: by host readback
-and run `fsck.cpm`. All 10 [floppy boot cases](tools/test_cpm86_floppy_boot.py)
+and run `fsck.cpm`. All 10 [floppy boot cases](tests/test_cpm86_floppy_boot.py)
 and `make check` passed. The PCE disk suite passed 15/15 on EXP and 13/15
 on standard. The two existing standard failures, `dirty-reset` and
 `dirty-ctrlc`, wrote 128 bytes to sector 64 of the replacement B: disk
@@ -219,7 +219,7 @@ parser and drive calls use at most one extra stack word at a time.
 The standard CCP comparison pins the original and replacement bytes
 in all three ranges. ORG remains unchanged.
 
-The [guest checks](tools/test_recovery.py) with `--ccp` compare the
+The [guest checks](tests/test_recovery.py) with `--ccp` compare the
 persisted image after rejected and valid renames, verify one Ctrl-C
 restores the A: prompt and run independent SUBMIT stacks. A: selects
 B:, B: runs TYPE and selects A:, then A: resumes its pending TYPE.
@@ -265,8 +265,8 @@ bytes at the same addresses. The standard PC BIOS uses 29 resident and
 tables, system data, BIOS vectors and exported pointer slots are unchanged.
 ORG is byte-identical.
 
-The [BDOS checks](tools/test_bdos.py) passed 14/14 per kernel. The
-[reset tests](tools/test_floppy_mapping.py) cover eight cache states
+The [BDOS checks](kernel/tests/test_bdos.py) passed 14/14 per kernel. The
+[reset tests](kernel/tests/test_floppy_mapping.py) cover eight cache states
 and the uninstalled hook on each build. Under PCE, disk recovery passed
 15/15 on each kernel, termination recovery passed 13/13 on standard and
 22/22 on EXP, and all ten native floppy boot cases passed. Each MBC and
@@ -304,12 +304,12 @@ the old gateway for compatibility. The configuration pointers still begin
 at `254Eh`. DS identifies the kernel, registers are preserved and flags
 are unspecified.
 
-[Floppy mapping tests](tools/test_floppy_mapping.py) check state before
+[Floppy mapping tests](kernel/tests/test_floppy_mapping.py) check state before
 relogin for clean and dirty A:, B: and hard disks, a memory disk and an
 invalid cache. At introduction all eight reset checks, 13/13 PCE disk
 cases, 22/22 native and COM recovery cases and `make check` passed.
 The standard kernel stayed byte-identical. The live tests use disposable
-media, [recprobe.asm](tools/recprobe.asm) and [recstate.asm](tools/recstate.asm).
+media, [recprobe.asm](tests/recprobe.asm) and [recstate.asm](tests/recstate.asm).
 
 ### CP/M-816 configuration
 
@@ -367,8 +367,8 @@ check temporarily selects user 0 for Function 35 and then restores the
 caller’s user number. The open FCB alone does not select the directory
 for the size query.
 
-[Loader tests](tools/test_exp_loader_errors.py) inject allocation and I/O
-failures. [Bridge tests](tools/test_exp_bridge.py) use disposable PCE media
+[Loader tests](kernel/tests/test_exp_loader_errors.py) inject allocation and I/O
+failures. [Bridge tests](tests/test_exp_bridge.py) use disposable PCE media
 and include a 501-record COM. The original V20/320K, V20/720K and V30/1.44M
 runs checked the banner, CMD precedence, repeated launches, Ctrl-C recovery,
 arguments, FCBs, mixed SUBMIT commands, file readback and size rejection.
@@ -418,11 +418,11 @@ at `FD_END`. Redraw and recall hide the cursor, restoring its exact prior
 shape even after Ctrl-C. The 15 December cursor change uses the cached
 column for left movement and measures the preceding text only for a tab.
 
-[Editor tests](tools/test_editor.py) exercise built code with scripted
+[Editor tests](kernel/tests/test_editor.py) exercise built code with scripted
 console I/O. The fixed-length cases check both the returned text and
 the number of input bytes consumed. The live prompt test fills all 127
 positions by insertion and then edits the line again. PCE runs of
-`tools/test_exp_bridge.py --editor` passed on V20/320K and 8088/320K,
+`tests/test_exp_bridge.py --editor` passed on V20/320K and 8088/320K,
 covering keyboard input, recall, wrapping, SUBMIT, execution and abort
 recovery. Repaint checks cover visibility and cursor restoration. The
 standard kernel retained its prior baseline. The EXP 320K images in
@@ -453,7 +453,7 @@ signatures and the [kernel layout](mapping.md). Many local edits carry a
   initializes `DPH_PTR` at `420Ah` to `FD_END` so dynamic allocation starts
   after the last resident byte.
 * Compare emitted bytes and symbol addresses against the preceding build.
-  Check the [BIOS layout](tools/test_bios_layout.py), module boundaries and
-  [pinned baselines](tools/test_kernel_baseline.py). The [build guide](BUILD.md)
-  and [host test inventory](tools/README.md) distinguish `make check` from
+  Check the [BIOS layout](kernel/tests/test_bios_layout.py), module boundaries and
+  [pinned baselines](kernel/tests/test_kernel_baseline.py). The [build guide](BUILD.md)
+  and [test inventory](tools/README.md) distinguish `make test` from
   live emulator tests.
