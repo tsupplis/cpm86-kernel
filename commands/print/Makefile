@@ -3,7 +3,7 @@ GENCMD=cpm86_gencmd
 
 TOOLS=print.cmd
 
-.PHONY: all check clean
+.PHONY: all test clean
 .DELETE_ON_ERROR:
 all: $(TOOLS)
 
@@ -15,7 +15,12 @@ all: $(TOOLS)
 %.h86: %.a86 Makefile
 	$(ASM86) $<
 
-check: all
 
 clean:
+	$(RM) -r tests/work
 	rm -f *.cmd *.obj *.h86 *.sym *.lst *.prn *.log
+
+# Verify the ordered groups of the built command.
+test: all tests/groups.txt
+	@report=$$(cmdinfo print.cmd) || exit 1; \
+	printf '%s\n' "$$report" | sed -n 's/.*TYPE(\([^)]*\)).*/\1/p' | diff tests/groups.txt -

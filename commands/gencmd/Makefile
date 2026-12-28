@@ -1,5 +1,5 @@
 # GENCMD — Intel PL/M compilation, link/locate, then GENCMD packaging.
-# all builds the declared tools; check validates them; clean removes generated files.
+# all builds the declared tools; test validates them; clean removes generated files.
 
 CMDINFO=cmdinfo
 INTEL_PLM86=intel_plm86
@@ -11,7 +11,7 @@ GENCMD=cpm86_gencmd
 
 TOOLS=gencmd.cmd
 
-.PHONY: all check clean
+.PHONY: all test clean
 .DELETE_ON_ERROR:
 all: $(TOOLS)
 
@@ -54,24 +54,12 @@ $(TOOLS:.cmd=.h86): %.h86: %.loc %.mp2 Makefile
 	$(INTEL_PLM86) $< debug 'optimize(3)' xref
 
 clean:
+	$(MAKE) -C tests clean
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn ccpmtest.img
 	rm -f *.loc *.mp? *.lnk
 
-test.h86: gencmd.h86 Makefile
-	cp $< $@
-
-test.cmd: test.h86 gencmd.cmd gencmd.mp2 Makefile
-	@test -n "$(GENCMD_BASE)" -a -n "$(GENCMD_MEM)" || \
-	  { echo "gencmd: cannot derive DATS/MEMORY from gencmd.mp2"; exit 1; }
-	emu2 gencmd.cmd test.h86 'data[b$(GENCMD_BASE) m$(GENCMD_MIN) xfff]'
-	$(CMDINFO) test.cmd
-
-check: test.cmd gencmd.cmd hellob.cmd
-	cmp gencmd.cmd test.cmd
-	$(CMDINFO) hellob.cmd
-
-hellob.h86: hellob.a86 Makefile
-	cpm86_asm86 hellob
-
-hellob.cmd: hellob.h86 gencmd.cmd Makefile
-	emu2 gencmd.cmd $(basename $<).h86 8080
+test: all
+	@result=0; \
+	$(MAKE) -C tests && $(MAKE) -C tests test OPTIONS='data[b$(GENCMD_BASE) m$(GENCMD_MIN) xfff]' || result=$$?; \
+	$(MAKE) -C tests clean || exit 1; \
+	exit $$result

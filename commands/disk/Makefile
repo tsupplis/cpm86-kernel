@@ -1,5 +1,5 @@
 # DISK — local command build.
-# all builds the declared tools; check validates them; clean removes generated files.
+# all builds the declared tools; test validates them; clean removes generated files.
 
 CMDINFO=cmdinfo
 RASM86=pcdev_rasm86
@@ -7,7 +7,7 @@ LINK86=pcdev_linkcmd
 
 TOOLS=dcopy.cmd dcomp.cmd
 
-.PHONY: all check clean
+.PHONY: all test clean
 .DELETE_ON_ERROR:
 all: $(TOOLS)
 
@@ -35,9 +35,14 @@ dcomp.cmd: DMA_PARAS=c00
 	@grep -qE 'Number of errors: +0\.' $*.log || \
 	  { echo "*** $<: assembly errors"; rm -f $@; exit 1; }
 
-check: all
-	python3 test/test_disk_commands.py
+# Keep temporary files and interpreter caches out of the source tree.
+test: all
+	mkdir -p tests/work
+	@set -e; trap '$(RM) -r tests/work' EXIT; \
+	export TMPDIR="$(CURDIR)/tests/work" PYTHONDONTWRITEBYTECODE=1 PYTHONOPTIMIZE=0; \
+	python3 -B tests/test_disk_commands.py
 
 clean:
+	$(RM) -r tests/work
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn
 	rm -f *.loc *.mp? *.lnk *.log

@@ -1,6 +1,6 @@
 # DFORM
 
-Build with `make`; run the compiled-code regression with `make check`.
+Build with `make`; run the compiled-code regression with `make test`.
 DFORM owns its command source, XIOS backend and tests here. Boot-sector and
 loader sources remain in `../dskmaint`; the Makefile builds their binaries
 there and generates local includes. There is no duplicate loader source.
@@ -37,7 +37,7 @@ and the shared loader at 900h. Copy CPM.SYS (or CCPM.SYS on supported media)
 with PIP's [R] option to complete a bootable disk. BIOS buffers occupy two
 16 KiB-aligned slots, each large enough for an 18-sector track.
 
-`test/check.py` executes the linked CMD with simulated BIOS/XIOS, checking
+`tests/test_check.py` executes the linked CMD with simulated BIOS/XIOS, checking
 parsing, geometry, boot bytes, verification, error handling and lock cleanup.
 Live new-format validation is tracked separately; simulated success alone
 does not establish firmware compatibility.

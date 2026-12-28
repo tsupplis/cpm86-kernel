@@ -35,13 +35,17 @@ pip.lnk: pip.obj inpout.obj scd1.obj Makefile
 	$(INTEL_LOC86) $< 'od(sm(code,dats,data,stack,const))' \
 		'ad(sm(code(0),dats(10000h)))' 'ss(stack(+32))'  to $*.loc
 
-bptest.cmd: bptest.h86
-	$(GENCMD) $< 8080
-	cmdinfo $@
+# Optional base-page and BDOS diagnostic. Keep its listing and binary
+# separate from the shipped PIP command and the automatic copy checks.
+.PHONY: bptest.cmd
+bptest.cmd: tests/work/bptest.cmd
 
-bptest.h86: bptest.a86
-	unix2dos $<
-	$(CPM_ASM86) $<
+tests/work/bptest.cmd: tests/bptest.a86 Makefile
+	mkdir -p tests/work
+	cp $< tests/work/
+	cd tests/work && unix2dos bptest.a86 && $(CPM_ASM86) bptest.a86
+	cd tests/work && $(GENCMD) bptest.h86 8080
+	cmdinfo $@
 
 $(TOOLS:.cmd=.h86): %.h86: %.loc %.mp2 Makefile
 	$(INTEL_OH86) $<
@@ -54,26 +58,18 @@ $(TOOLS:.cmd=.h86): %.h86: %.loc %.mp2 Makefile
 	$(INTEL_PLM86) $^ debug 'optimize(3)' xref
 
 clean:
+	$(RM) -r tests/work
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn
 	rm -f *.loc *.mp? *.lnk
 
-# emu2 runs the CP/M-86 .cmd directly; EMU2_DRIVE_A maps A: onto a host dir.
-# Outputs use .prn so 'clean' sweeps them.  PIP pads its output with NULs to the
-# 128-byte record boundary, so comparing against the host source strips the pad.
-TESTSRC=scd1.a86
-
-test: pip.cmd
-	@rm -f t?.prn
-	@echo "-- plain copy"
-	emu2 pip.cmd t1.prn=$(TESTSRC)
-	perl -0pe 's/\x00+\z//' t1.prn | cmp - $(TESTSRC)
-	@echo "-- copy to drive A:"
-	EMU2_DRIVE_A=`pwd` emu2 pip.cmd a:t2.prn=$(TESTSRC)
-	cmp t1.prn t2.prn
-	@echo "-- concatenate two sources"
-	emu2 pip.cmd t3.prn=$(TESTSRC),$(TESTSRC)
-	cat t1.prn t1.prn | cmp - t3.prn
-	@echo "-- copy with [V] verify"
-	emu2 pip.cmd 't4.prn=$(TESTSRC)[V]'
-	cmp t1.prn t4.prn
-	@echo "PASS: pip"
+# PIP pads the last 128-byte record with zeros. Compare the entire output.
+.PHONY: all test clean
+test: all scd1.a86
+	@set -e; mkdir -p tests/work; trap '$(RM) -r tests/work' EXIT; \
+	cp pip.cmd scd1.a86 tests/work/; \
+	(cd tests/work && \
+	    dd if=scd1.a86 of=expected bs=128 conv=sync && \
+	    emu2 pip.cmd t1.prn=scd1.a86 && cmp expected t1.prn && \
+	    EMU2_DRIVE_A="$$PWD" emu2 pip.cmd a:t2.prn=scd1.a86 && cmp expected t2.prn && \
+	    emu2 pip.cmd t3.prn=scd1.a86,scd1.a86 && cat expected expected | cmp - t3.prn && \
+	    emu2 pip.cmd 't4.prn=scd1.a86[V]' && cmp expected t4.prn)

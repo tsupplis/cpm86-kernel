@@ -6,29 +6,23 @@ DIST_DISKS = cpm86-8080.img cpm86-320.img cpm86-320-at.img cpm86-exp-320-at.img 
 
 all: media
 
-.PHONY: all kernel commands clean dist check test test-exp test-320
+.PHONY: all kernel commands media clean clean-images dist test
 
-commands: | kernel
-	$(MAKE) -C commands
+# Commands supply GENDEF and the boot stages before the kernel packs disks.
+commands:
+	$(MAKE) -C commands all
 
-kernel:
+kernel: commands
 	$(MAKE) -C kernel all
 
-$(addprefix kernel/,cpm.sys cpmorg.sys cpmexp.sys mbc816.sys mbcv20.sys ad88.sys): | kernel
-	@test -s $@
-
-.PHONY: media clean-images
-media: commands
-	$(MAKE) -C media
+media: kernel
+	$(MAKE) -C media all
 
 $(addprefix media/,$(DIST_DISKS)): | media
 	@test -s $@
 
 $(DIST_DISKS): %: media/%
 	cp $< $@
-
-.PHONY: chkcpmfs-live-images
-chkcpmfs-live-images: cpm86-chkcpmfs.img
 
 dist: media
 	$(MAKE) disks.zip
@@ -38,57 +32,43 @@ disks.zip: Makefile $(DIST_DISKS) README.md LICENSE.md LICENSE-bis.md media/disk
 	zip -j $@.tmp.zip $(DIST_DISKS) README.md LICENSE.md LICENSE-bis.md media/diskdefs tools/pack_floppy_order.py
 	mv $@.tmp.zip $@
 
-# Test
+# Guard the command and kernel outputs, including private test images.
+SNAPSHOT = find commands kernel -type f \
+    ! -path 'commands/*/tests/*' ! -path 'kernel/tests/tmp/*' \
+    \( -name '*.cmd' -o -name '*.com' -o -name '*.raw' -o -name '*.hlp' \
+    -o -name '*.bin' -o -name '*.edx' -o -name '*.cfg' -o -name '*.sys' -o -name '*.img' \) \
+    -exec cksum {} + | LC_ALL=C sort
 
-test test-320: media
-	./media/cpm86-320
-
-test-exp: media
-	./media/cpm86-exp-320
-
-# Check
-
-# Frozen references and pinned hashes guard source cleanup against code drift.
-.PHONY: check
-check: all
-	$(MAKE) -C media check-devtools
-	$(MAKE) -C commands/submit check
-	$(MAKE) -C commands/helphlp check
-	$(MAKE) -C kernel check
-	$(MAKE) -C commands/disk check
-	$(MAKE) -C commands/chkcpmfs check-bdos
-
-# Raw floppy maintenance checks; live tests use disposable images only.
-.PHONY: check-disk check-disk-live
-check-disk:
-	$(MAKE) -C commands/disk check
-
-check-disk-live: all
-	python3 tools/test_cpm86_disk_commands_live.py
-
-# Native floppy boot/read/write tests on both BIOS variants.
-.PHONY: check-floppy-live
-check-floppy-live: kernel/cpm.sys kernel/cpmexp.sys commands
-	python3 tools/test_cpm86_floppy_boot.py
-
-# Execute built hard-disk capacity/addressing routines; no physical disks.
-.PHONY: check-hd-capacity
-check-hd-capacity: kernel/cpm.sys kernel/cpmexp.sys
-	$(MAKE) -C commands/hdmaint check
-	python3 tools/test_hd_capacity.py
-
-# EXP execution and command-line editing use disposable PCE images.
-.PHONY: check-exp-live check-reconstruction
-check-exp-live: kernel/cpmexp.sys commands
-	python3 tools/test_exp_bridge.py --editor
-
-# Manual reconstruction tooling is independent of the production build.
-check-reconstruction:
-	python3 tools/test_asm_reconstruction.py
-
-# Clean
+# Packaging and interactive PCE sessions are independent of this suite.
+test: commands
+	@set -e; for file in Makefile $$(find commands kernel media tests -name Makefile); do \
+		grep -Eq '^\.PHONY:.*[[:space:]]test([[:space:]]|$$)' "$$file" && \
+		test "$$(grep -c '^test:' "$$file")" -eq 1 && \
+		! grep -Eq '^(check([-: ]|$$)|test-)' "$$file" || \
+		{ echo "$$file: expected one phony test target"; exit 1; }; \
+	done
+	@bad=$$(find commands kernel media tests tools -path '*/tests/work' -prune -o \
+		\( -type d -name test -o -type f -name '*.py' ! -path 'tools/pack_*.py' \
+		    ! -path 'tools/build_bindings.py' ! -path 'tools/maint_*.py' ! -path 'tools/a86/*' ! -name 'test_*.py' \
+		   -o -type f -name 'test_*.py' ! -path '*/tests/*' ! -path 'tests/*' \) -print); \
+	test -z "$$bad" || { echo "Use tests/ and prefix Python tests with test_"; echo "$$bad"; exit 1; }
+	$(MAKE) -C kernel test
+	@mkdir -p tests/work
+	@set -e; \
+	trap '$(MAKE) -C tests clean || exit 1' EXIT; \
+	before=$$($(SNAPSHOT)); \
+	result=0; \
+	$(MAKE) -C commands test && $(MAKE) -C tests && $(MAKE) -C tests test || result=$$?; \
+	after=$$($(SNAPSHOT)); \
+	if test "$$before" != "$$after"; then \
+		echo "Test changed a build output or kernel disk"; \
+		printf '%s\n' "$$before" > tests/work/before; \
+		printf '%s\n' "$$after" | diff tests/work/before -; exit 1; \
+	fi; \
+	exit $$result
 
 clean: clean-images
+	$(MAKE) -C tests clean
 	$(MAKE) -C commands clean
 	$(MAKE) -C kernel clean
 	$(RM) disks.zip disks.zip.tmp.zip *.img.wrk

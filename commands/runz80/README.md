@@ -37,9 +37,9 @@ reads return FFh and port writes are ignored.
 
 ## Tests
 
-Build this project’s floppy images, then run `make -C commands/runz80 check-live`.
+Run `make kernel` once, then `make -C commands/runz80 test`.
 PCE boots a disposable copy of the local system disk. Override `PCE` to select the emulator.
-The runner and RUNZ80-specific guest fixtures are in `test/`. They check
+The runner and RUNZ80-specific guest fixtures are in `tests/`. They check
 instructions, loader limits, arguments, sequential copying, wildcard search
 and random file access, plus edited console input and raw BIOS I/O.
 The host checks the modified files byte for byte.
@@ -49,8 +49,8 @@ Pass optional guest programs through `TEST_ARGS`:
 - `--assembler /path/to/asm.com` runs Digital Research ASM 2.0 and verifies
   that it replaces an existing HEX file with the expected object code.
 
-Run `make -C commands/runz80 check-cpu` for 12,896 single-instruction
-comparisons against the reference C core included in `test/reference/`. The cases cover all seven opcode
+The same target runs 12,896 single-instruction
+comparisons against the reference C core included in `tests/reference/`. The cases cover all seven opcode
 families, register and memory results, flags, and address wraparound.
 
 For the full ZEX instruction vectors, run the following with Frank Cringle’s
@@ -58,16 +58,16 @@ pinned exerciser images. The release CPU executes the original Z80 register
 setup, instruction and state capture. An 8086 test driver enumerates the
 vectors and compares each group with its original expected CRC.
 
-    make -C commands/runz80 check-zex-vectors
+    make -C commands/runz80 test ZEX=vectors
 
 The long PCE regressions run Frank Cringle’s original exerciser images
-against the packaged RUNZ80. The images and corresponding sources are in `tools/zex/`
+against the current RUNZ80.CMD. The images and corresponding sources are in `commands/runz80/tests/zex/`
 from `superzazu/z80` revision `d64fe10`.
 
-    make -C commands/runz80 check-zexdoc
-    make -C commands/runz80 check-zexall
+    make -C commands/runz80 test ZEX=zexdoc
+    make -C commands/runz80 test ZEX=zexall
 
-`check-zex` runs both. Each suite must report all 67 CRC groups as OK,
+`make -C commands/runz80 test ZEX="zexdoc zexall"` runs both. Each suite must report all 67 CRC groups as OK,
 print `Tests complete` and return to TMP. The default timeout is 86,400
 seconds per suite and can be overridden with `ZEX_TIMEOUT`.
 

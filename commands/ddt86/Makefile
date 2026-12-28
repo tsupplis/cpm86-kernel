@@ -1,5 +1,5 @@
 # DDT86 — Intel PL/M compilation, link/locate, then GENCMD packaging.
-# all builds the declared tools; check validates them; clean removes generated files.
+# all builds the declared tools; test validates them; clean removes generated files.
 
 CMDINFO=cmdinfo
 INTEL_PLM86=intel_plm86
@@ -16,7 +16,7 @@ EMU2=emu2
 
 TOOLS=gentab.cmd ddt86.cmd
 
-.PHONY: all check clean
+.PHONY: all test clean
 .DELETE_ON_ERROR:
 all: $(TOOLS)
 
@@ -57,13 +57,13 @@ ass86.lnk: asslnk86.obj asmtab.obj ass86.obj dis86.abs Makefile
 
 # DDT86 consumes the checked-in tables. GENTAB regeneration is separate
 # so a failed run cannot overwrite the bootstrap inputs (ccpm86-kernel #37).
-dis86.obj: optab.dat | check-opcodes
-asmtab.obj ins86.obj: optab.lit | check-opcodes
+dis86.obj: optab.dat | validate-opcodes
+asmtab.obj ins86.obj: optab.lit | validate-opcodes
 
 # Check bootstrap inputs before compiling any table consumer. OPTAB.LIT
 # preserves input order and OPTAB.DAT groups the same names by length.
-.PHONY: check-opcodes
-check-opcodes: op86.dat optab.lit optab.dat
+.PHONY: validate-opcodes
+validate-opcodes: op86.dat optab.lit optab.dat
 	@awk -F"'" ' \
 	  FILENAME == "op86.dat" { \
 	    sub(/\r$$/, ""); if ($$0 == "$$") done = 1; \
@@ -116,13 +116,19 @@ cpmif.obj: cpmif.a86 Makefile
 	$(INTEL_PLM86) $< debug 'optimize(2)' 'pagewidth(100)' xref
 
 clean:
+	$(RM) -r tests/work
 	$(RM) build/optab.dat build/optab.lit
 	rm -f *.sys *.cmd *.obj *.exe *.map *.h86 *.sym
 	rm -f *.lin *.lst *.prn ddt86m.h86 *.abs *.lnk *.mp?
 
-check: all tables
-	cmp optab.dat build/optab.dat
-	cmp optab.lit build/optab.lit
+test: all tests/groups.txt
+	@report=$$($(CMDINFO) ddt86.cmd) && \
+	    printf '%s\n' "$$report" | sed -n 's/.*TYPE(\([^)]*\)).*/\1/p' | diff tests/groups.txt -
+	@set -e; mkdir -p tests/work; trap '$(RM) -r tests/work' EXIT; \
+	cp gentab.cmd op86.dat tests/work/; \
+	(cd tests/work && $(EMU2) gentab.cmd); \
+	cmp optab.dat tests/work/optab.dat; \
+	cmp optab.lit tests/work/optab.lit
 	@set -e; for file in $(TOOLS); do $(CMDINFO) $$file; done
 	@$(CMDINFO) gentab.cmd | grep -q 'TYPE(02,DATA).*MIN([^)]*=8192)' || \
 	  { echo "gentab.cmd: expected 8 KiB DATA minimum"; exit 1; }

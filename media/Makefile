@@ -1,4 +1,4 @@
-.PHONY: all clean
+.PHONY: all test clean
 .DELETE_ON_ERROR:
 DIST_DISKS = cpm86-8080.img cpm86-320.img cpm86-320-at.img cpm86-exp-320-at.img cpm86-exp-320.img cpm86-320-dev.img \
     cpm86-chkcpmfs.img cpm86-1440-at.img cpm86-exp-1440-at.img \
@@ -186,9 +186,8 @@ cpm86-chkcpmfs.img: blank320.tmp $(PIP) $(STAT) $(CHKCPMFS) $(MAINTTOOLS) ../ker
 	rm -f $@.wrk
 
 # Read native 8080 tools back from each development disk.
-.PHONY: check-devtools
-check-devtools: all
-	@set -e; tmp=$$(mktemp -d); \
+test: all
+	@set -e; tmp=tests/work; mkdir -p "$$tmp"; \
 	trap 'rm -rf "$$tmp"' EXIT HUP INT TERM; \
 	for image in cpm86-320-dev.img cpm86-720-at.img cpm86-exp-720-at.img \
 	             cpm86-1440-at.img cpm86-exp-1440-at.img; do \
@@ -205,5 +204,6 @@ check-devtools: all
 	done
 
 clean:
+	$(RM) -r tests/work
 	$(RM) blank320.tmp blank720.tmp blank1440.tmp
 	$(RM) $(DIST_DISKS) *.img.wrk

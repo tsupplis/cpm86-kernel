@@ -51,11 +51,23 @@ $(TOOLS:.cmd=.h86): %.h86: %.loc %.mp2 Makefile
 	$(INTEL_PLM86) $< debug 'optimize(3)' xref
 
 clean:
+	$(RM) -r tests/work
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn
 	rm -f *.loc *.mp? *.lnk *.hex '$$$$$$.sub'
 
-.PHONY: check test-a test-b test-c
-check: test-a test-b test-c
-
-test-a test-b test-c: test-%: submit.cmd test%.sub check.py
-	python3 -B check.py test$*.sub
+# The CCP consumes two 128-byte records in reverse order. Only the length,
+# command, NUL and dollar terminator are defined in each record.
+.PHONY: all test clean
+FIXTURES = tests/testa.sub tests/testb.sub tests/testc.sub
+test: all $(FIXTURES)
+	@set -e; mkdir -p tests/work; trap '$(RM) -r tests/work' EXIT; \
+	cp submit.cmd $(FIXTURES) tests/work/; \
+	(set -e; cd tests/work; \
+	    printf '\004STAT\000$$' > stat.ref; printf '\003DIR\000$$' > dir.ref; \
+	    for f in $(notdir $(FIXTURES)); do \
+	        $(RM) '$$$$$$.sub'; emu2 submit.cmd "$$f"; \
+	        test "$$(wc -c < '$$$$$$.sub')" -eq 256; \
+	        dd if='$$$$$$.sub' bs=1 count=7 | cmp - stat.ref; \
+	        dd if='$$$$$$.sub' bs=1 skip=128 count=6 | cmp - dir.ref; \
+	        echo "PASS: $$f"; \
+	    done)

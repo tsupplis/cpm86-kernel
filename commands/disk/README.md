@@ -95,14 +95,14 @@ floppy login records and resets BDOS outside the disk lock.
 
 ## Checks
 
-`make check` executes the linked CMDs with synthetic BDOS/BIOS/XIOS under emu2.
+`make test` executes the linked CMDs with synthetic BDOS/BIOS/XIOS under emu2.
 The local harness validates DMA/IOPBs, data including sector nine, small buffers,
 one-drive swaps, geometry, mismatch reporting, formatting, retries, cancellation,
 register preservation and partial-lock cleanup. BIOS calls are forbidden on
 native paths. Real-kernel tests use only disposable PCE images.
 
-From the project root, `make check-disk` runs these regression cases;
-`make check-disk-live` builds the project and copies/compares disposable disks
+From the project root, `make -C commands/disk test` runs these regression cases.
+`make test` also copies and compares disposable disks
 under PCE using the actual local kernel.
 
 ## Return status

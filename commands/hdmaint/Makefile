@@ -1,5 +1,5 @@
 # HDMAINT — local command build.
-# all builds the declared tools; check validates them; clean removes generated files.
+# all builds the declared tools; test validates them; clean removes generated files.
 
 CMDINFO=pcdev_cmdinfo
 ASM86=cpm86_asm86
@@ -12,7 +12,7 @@ INCS=$(IMAGES:.bin=.inc)
 
 TOOLS=hdmaint.cmd
 
-.PHONY: all check clean
+.PHONY: all test clean
 .DELETE_ON_ERROR:
 all: $(TOOLS)
 
@@ -53,14 +53,19 @@ $(IMAGES):
 %.inc: %.bin Makefile
 	$(BIN2ASM) -m -f $@ $<
 
-check: $(TOOLS) $(IMAGES)
-	python3 test/check_maintained.py
-	python3 test/check_templates.py
-	python3 test/check_refresh.py
-	python3 test/check_numbers.py
-	python3 test/check_capacity.py
-	python3 test/check_mbr.py
-	python3 test/renew.py
+# Keep temporary files and interpreter caches out of the source tree.
+test: $(TOOLS) $(IMAGES)
+	mkdir -p tests/work
+	@set -e; trap '$(RM) -r tests/work' EXIT; \
+	export TMPDIR="$(CURDIR)/tests/work" PYTHONDONTWRITEBYTECODE=1 PYTHONOPTIMIZE=0; \
+	python3 -B tests/test_check_maintained.py; \
+	python3 -B tests/test_check_templates.py; \
+	python3 -B tests/test_check_refresh.py; \
+	python3 -B tests/test_check_numbers.py; \
+	python3 -B tests/test_check_capacity.py; \
+	python3 -B tests/test_check_mbr.py; \
+	python3 -B tests/test_renew.py
 
 clean:
+	$(RM) -r tests/work
 	rm -f *.cmd *.obj *.hex *.h86 *.sym *.lst *.prn *.log $(IMAGES) $(INCS)

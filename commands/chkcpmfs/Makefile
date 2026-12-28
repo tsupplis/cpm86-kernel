@@ -11,7 +11,7 @@ GENCMD=cpm86_gencmd
 
 TOOLS=chkcpmfs.cmd
 
-.PHONY: all check check-bdos check-live clean
+.PHONY: all test clean
 .DELETE_ON_ERROR:
 
 all: $(TOOLS)
@@ -45,21 +45,34 @@ $(TOOLS:.cmd=.h86): %.h86: %.loc %.mp2 Makefile
 	$(INTEL_PLM86) $< debug 'optimize(3)' xref
 
 clean:
-	rm -rf test/__pycache__
+	$(RM) -r tests/work
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn
 	rm -f *.mp? *.lnk
 
-check: all check-bdos
-	$(PYTHON) test/parameters.py
-	@set -e; for file in $(TOOLS); do $(CMDINFO) $$file; done
-
-check-bdos: all
-	$(PYTHON) test/check.py
-	$(PYTHON) test/repairs.py
-	$(PYTHON) test/saturation.py
-	$(PYTHON) test/cache.py
-
-check-live: all
-	$(MAKE) -C ../.. chkcpmfs-live-images
-	$(PYTHON) test/live.py
-	$(PYTHON) test/live_repair.py
+KERNEL ?= ../../kernel/tests/work
+IMAGES = $(KERNEL)/os.img $(wildcard $(KERNEL)/os-native.img)
+# The component providing STAT handles both protection and status. Otherwise
+# the kernel's command set provides SET and SHOW separately.
+ifneq ($(wildcard ../stat),)
+STATUS = ../stat/stat.cmd
+STATUS_ARGS = --stat
+else
+STATUS = ../set/set.cmd ../show/show.cmd
+endif
+# Only a guest that recognises FAT supplies a command-level diagnostic.
+FAT = $(wildcard ../../tests/fat-refusal.txt)
+test: all $(IMAGES) $(KERNEL)/blank.img $(KERNEL)/pce.cfg $(STATUS) $(FAT)
+	mkdir -p tests/work
+	@set -e; trap '$(RM) -r tests/work' EXIT; \
+	export TMPDIR="$(CURDIR)/tests/work" PYTHONDONTWRITEBYTECODE=1 PYTHONOPTIMIZE=0; \
+	$(PYTHON) tests/test_parameters.py; \
+	for file in $(TOOLS); do $(CMDINFO) $$file; done; \
+	$(PYTHON) tests/test_check.py; \
+	$(PYTHON) tests/test_repairs.py; \
+	$(PYTHON) tests/test_saturation.py; \
+	$(PYTHON) tests/test_cache.py; \
+	for image in $(IMAGES); do \
+	    echo "CHKCPMFS: $$image"; \
+	    $(PYTHON) tests/test_live.py "$$image" $(STATUS_ARGS) $(addprefix --fat ,$(FAT)); \
+	    $(PYTHON) tests/test_live_repair.py "$$image" $(STATUS_ARGS); \
+	done

@@ -3,13 +3,10 @@
 
 HELPCMD=../help/help.cmd
 
-.PHONY: all check clean
+.PHONY: all test clean
 .DELETE_ON_ERROR:
 
 all: help.hlp
-
-check: all test/test_help_style.py
-	python3 -B test/test_help_style.py help.dat
 
 # Approved exception B12. HELPHLP may ask HELP to build a missing
 # HELP.CMD for the native [C] indexer. HELP owns the executable.
@@ -32,5 +29,10 @@ help.hlp: $(HELPCMD) help.dat Makefile
 	mv helpwrk/help.hlp $@
 
 clean:
+	$(RM) -r tests/work
 	$(RM) help.hlp helpwrk/help.cmd helpwrk/help.dat helpwrk/help.hlp
 	@test ! -d helpwrk || rmdir helpwrk
+
+test: all tests/test_help_style.py help.dat
+	@set -e; mkdir -p tests/work; trap '$(RM) -r tests/work' EXIT; \
+	TMPDIR="$(CURDIR)/tests/work" python3 -B tests/test_help_style.py help.dat

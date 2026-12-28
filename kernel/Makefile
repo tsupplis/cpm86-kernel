@@ -1,8 +1,43 @@
 PYTHON ?= python3
 BINDINGS ?= ../tools/build_bindings.py
 
-.PHONY: all check clean gendef
-all: cpm.sys cpmorg.sys cpmexp.sys mbc816.sys mbcv20.sys ad88.sys
+SYSTEMS = cpm.sys cpmorg.sys cpmexp.sys mbc816.sys mbcv20.sys ad88.sys
+BOOT ?= ../commands/dskmaint/bootsect.bin
+LOADER ?= ../commands/dskmaint/loader.bin
+GEOMETRY ?= ../media/diskdefs
+TOOLS ?= ../tools
+PCE_CONFIG ?= ../media/cpm86-320.cfg
+WORK = tests/work
+IMAGES = $(WORK)/os.img $(WORK)/os-native.img
+
+.PHONY: all test clean gendef
+all: $(SYSTEMS) $(IMAGES) $(WORK)/blank.img $(WORK)/pce.cfg
+
+# Private test disks use the same boot stages as the released floppies.
+# The shared command suites discover the second BIOS as os-native.img.
+$(WORK)/blank.raw: $(BOOT) $(LOADER) $(GEOMETRY) Makefile \
+                     $(TOOLS)/pack_floppy_320.py $(TOOLS)/pack_media.py
+	mkdir -p $(WORK)
+	$(PYTHON) -B $(TOOLS)/pack_floppy_320.py $@ --format cpm86-320 --boot $(BOOT) --loader $(LOADER)
+
+$(WORK)/os.img: cpm.sys
+$(WORK)/os-native.img: cpmexp.sys
+$(IMAGES): $(WORK)/blank.raw $(TOOLS)/pack_floppy_order.py Makefile
+	cp $(WORK)/blank.raw $@.raw
+	cd $(dir $(GEOMETRY)) && cpmcp -f cpm86-320 "$(CURDIR)/$@.raw" "$(CURDIR)/$(filter %.sys,$^)" 0:CPM.SYS
+	$(PYTHON) -B $(TOOLS)/pack_floppy_order.py twist $@.raw $@
+	$(RM) $@.raw
+
+$(WORK)/blank.img: $(WORK)/blank.raw $(TOOLS)/pack_floppy_order.py
+	$(PYTHON) -B $(TOOLS)/pack_floppy_order.py twist $< $@
+
+# Retain the machine and ROM settings, replacing both distribution drives.
+$(WORK)/pce.cfg: $(PCE_CONFIG) Makefile
+	mkdir -p $(WORK)
+	sed -e '/^disk {/,$$d' -e 's|"rom"|"$(abspath $(dir $(PCE_CONFIG))/rom)"|' \
+	    -e 's/"sdl"/"null"/' -e 's/"sdl:lowpass=5000"/"null"/' $< > $@
+	printf '%s\n' 'disk { drive=0 type="auto" file="os.img" optional=0 }' \
+	    'disk { drive=1 type="auto" file="data.img" optional=0 }' >> $@
 
 gendef: ../commands/gendef/gendef.cmd
 
@@ -129,16 +164,21 @@ pcdisks.lib: pcdisks.def ../tools/build_disk_tables.sh ../commands/gendef/gendef
 
 pcbios.h86 pcbioexp.h86: pcfloppy.lib pcdisks.lib
 
-check: all
-	python3 ../tools/test_kernel_baseline.py
-	python3 ../tools/test_bios_layout.py
-	python3 -B ../tools/test_bdos.py
-	python3 ../tools/test_floppy_mapping.py
-	python3 ../tools/test_cpm86_rtc_date.py
-	python3 ../tools/test_exp_loader_errors.py
-	python3 -B ../tools/test_century_display.py
-	python3 -B ../tools/test_editor.py
-	python3 ../tools/test_kernel_guards.py
+# Only the kernel owns the reusable images. Dispose of per-test scratch
+# files without removing inputs needed later by the command suites.
+test: all
+	@set -e; for image in $(IMAGES) $(WORK)/blank.img $(WORK)/blank.raw; do \
+		test "$$(wc -c < $$image)" -eq 327680 || { echo "$$image: expected 320 KiB"; exit 1; }; \
+	done
+	@set -e; mkdir -p $(WORK)/tmp; trap '$(RM) -r $(WORK)/tmp' EXIT; \
+	export TMPDIR="$(CURDIR)/$(WORK)/tmp" PYTHONPATH="$(abspath $(TOOLS))" PYTHONOPTIMIZE=0; \
+	for suite in kernel_baseline bios_layout bdos floppy_mapping cpm86_rtc_date \
+	              exp_loader_errors century_display editor kernel_guards; do \
+		echo "Testing kernel/$$suite"; \
+		$(PYTHON) -B tests/test_$$suite.py; \
+		echo "Passed kernel/$$suite"; \
+	done
 
 clean:
+	$(RM) -r $(WORK)
 	$(RM) *.h86 *.lst *.sym *.log *.sys *.cmd bdosbind.equ ccpexp.equ pcdisks.lib apdisks.lib mbcv20.bin mbc816.bin

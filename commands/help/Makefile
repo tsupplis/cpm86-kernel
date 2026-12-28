@@ -1,6 +1,6 @@
 # HELP — Intel PL/M compilation, link/locate, then GENCMD packaging.
 # The indexed database (help.hlp) is built by ../helphlp.
-# all builds the declared tools; check validates them; clean removes generated files.
+# all builds the declared tools; test validates them; clean removes generated files.
 
 CMDINFO=cmdinfo
 INTEL_PLM86=intel_plm86
@@ -12,7 +12,7 @@ GENCMD=cpm86_gencmd
 
 TOOLS=help.cmd
 
-.PHONY: all check clean
+.PHONY: all test clean
 .DELETE_ON_ERROR:
 all: $(TOOLS)
 
@@ -55,8 +55,12 @@ clean:
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn
 	rm -f *.loc *.mp? *.lnk
 
-# Structural validation; byte comparisons or runtime checks are separate where available.
-check: all
-	@set -e; for file in $(TOOLS); do $(CMDINFO) $$file; done
+# Compare the ordered group types with the command’s expected memory layout.
+test: all tests/groups.txt
+	@set -e; for file in $(TOOLS); do \
+	    echo "Checking $$file"; \
+	    report=$$($(CMDINFO) "$$file"); \
+	    printf '%s\n' "$$report" | sed -n 's/.*TYPE(\([^)]*\)).*/\1/p' | diff tests/groups.txt -; \
+	done
 	@$(CMDINFO) help.cmd | grep -q 'TYPE(02,DATA).*MIN([^)]*=8192)' || \
 	  { echo "help.cmd: expected 8 KiB DATA minimum"; exit 1; }

@@ -4,7 +4,7 @@
 Build and verify from the repository root:
 
 ```sh
-make -C commands/hdmaint check
+make -C commands/hdmaint test
 ```
 
 This binary supports **both CP/M-86 2.2 and Concurrent CP/M-86 3.1**. At CODE
@@ -40,7 +40,7 @@ checks the attempted sectors in reverse order, including the failed one.
 If the original bytes cannot be verified, keep the maintenance diskette
 available for recovery. The in-memory backup cannot survive power loss.
 
-`make check` runs `test/renew.py` against the built CMD with simulated disk
+`make test` runs `tests/test_renew.py` against the built CMD with simulated disk
 I/O, including write protection, partial failure and verification errors.
 
 ## Source layout
@@ -104,7 +104,7 @@ adds an unwanted AUX descriptor. No executable bytes are patched. A SEGFIX-only
 CODEMACRO retains the original redundant CS prefix on the display callback
 CALL, also without raw opcode declarations.
 
-`make check` verifies the version banner, CMD groups, embedded boot images and disk layout.
+`make test` verifies the version banner, CMD groups, embedded boot images and disk layout.
 
 ## 1.1N correction
 
@@ -147,20 +147,20 @@ ranges fail closed. The formatter does not create or edit logical partitions.
 runtime allocation bitmap. The capacity test checks six fixed offsets
 in the loader symbol table and exercises record addressing across 64K.
 
-`make check` also executes capacity, MBR, remap-rounding and loader arithmetic
-on an 8086 emulator. `tools/test_hd_capacity.py` tests the built kernel;
-`tools/test_hd_volume.py` uses disposable PCE images for filesystem read/write
+`make test` also executes capacity, MBR, remap-rounding and loader arithmetic
+on an 8086 emulator. `tests/test_hd_capacity.py` tests the built kernel;
+`tests/test_hd_volume.py` uses disposable PCE images for filesystem read/write
 and partition-boundary checks. Neither test accesses host physical disks.
 
-`tools/test_hd_repair.py` cold-boots an existing disposable test fixture
+`tests/test_hd_repair.py` cold-boots an existing disposable test fixture
 without a floppy, then corrupts reserved extent bits, repairs them with the
 rebuilt CHKCPMFS, rescans through BDOS, and compares the entire disk image.
 Use the `Diagnostics:` directory printed by `test_hd_volume.py` as `--fixture`.
 For example, from the repository root after rebuilding the kernel and commands:
 
 ```
-python3 tools/test_hd_volume.py --system ccpm --kib 30720 --spt 17
-python3 tools/test_hd_repair.py --system ccpm --root . --maint commands/hdmaint --fixture /path/to/hd-volume-fixture
+python3 tests/test_hd_volume.py --system ccpm --kib 30720 --spt 17
+python3 tests/test_hd_repair.py --system ccpm --root . --maint commands/hdmaint --fixture /path/to/hd-volume-fixture
 ```
 
 Use `--system cpm` for CP/M, `native` for the native CCP/M kernel, or `cdos`
@@ -175,7 +175,7 @@ progress and completion screens. They now use `offset print_template` or
 `offset clear_line`. The callback-only fix changed four CMD bytes and preserved group sizes and
 symbol addresses. It did not change cylinder handling or MBR policy.
 
-`make check` audits the display streams and symbolic callback sites and executes the
+`make test` audits the display streams and symbolic callback sites and executes the
 three affected screens with write verification both enabled and disabled.
 
 For interactive creation, all disk fixtures use **615 cylinders, 4 heads,
@@ -197,7 +197,7 @@ Run each layout with both `--personality pc` and `--personality native`:
 ```sh
 # Set system=cpm86 for CP/M-86 or system=ccpm86 for CCP/M-86.
 system=ccpm86
-python3 tools/test_${system}_hdmaint_live.py --emulator pce --personality pc --layout dos-cpm
+python3 tests/test_${system}_hdmaint_live.py --emulator pce --personality pc --layout dos-cpm
 ```
 
 Requires the built kernel/CMD, cpmtools, mtools and PCE on
@@ -231,7 +231,7 @@ Empty Enter, a fifth digit and invalid characters ring the bell. Numbers no
 longer submit automatically after three digits. Geometry and partition bounds
 are unchanged; bad-block counters use five digits to display the full unsigned count.
 
-`make check` executes 58 numeric display/input, upper-bound and CHS/LBA cases,
+`make test` executes 58 numeric display/input, upper-bound and CHS/LBA cases,
 including values 999–1024. Four-digit input is also exercised in the 615/4/17
 guest tests using leading zeroes; a physical cylinder 1000 is deliberately not
 part of this smaller-disk matrix.
@@ -258,15 +258,15 @@ then press **F10** without cycling the bootable partition with F2. This writes
 the MBR without reformatting the volume. Preservation does not install or
 validate a boot loader.
 
-`make check` executes both policies, all four-entry slot permutations on both
+`make test` executes both policies, all four-entry slot permutations on both
 disks, entry updates, repeated writes and write-error propagation. Add
-`--preserve-mbr` to `tools/test_${system}_hdmaint_live.py` to test guest creation while
+`--preserve-mbr` to `tests/test_${system}_hdmaint_live.py` to test guest creation while
 retaining a marked bootstrap and foreign entries in deliberately unsorted
 slots. The usual DOS-file and partition-boundary checks also apply.
 
 ## Automated MBR actions and hard-disk boots
 
-`tools/test_${system}_hdmaint_mbr.py` tests both MBR policies through the guest menus:
+`tests/test_${system}_hdmaint_mbr.py` tests both MBR policies through the guest menus:
 
 | Action | Checks |
 | --- | --- |
@@ -284,7 +284,7 @@ filesystem. Both `pc` and `native` personalities are supported.
 Provide a local raw IBM DOS 3.3 hard-disk image containing one FAT16 primary:
 
 ```sh
-python3 tools/test_${system}_hdmaint_mbr.py --emulator pce --personality pc --dos-source /path/to/dos33.img
+python3 tests/test_${system}_hdmaint_mbr.py --emulator pce --personality pc --dos-source /path/to/dos33.img
 ```
 
 Repeat with `--personality native`. Requires built HDMAINT, TYPE, both kernels,
@@ -301,5 +301,5 @@ after investigation. These tests cover CCP/M, not CP/M-86 or real hardware.
 For display-transition regression, add `--refresh-only` to the MBR test. It
 checks F6 on an existing partition, replacement cancellation, and pause/resume
 during creation and verification. Screen checks reject stale key-box borders;
-partition-boundary and read-only verification checks still apply. `make check`
+partition-boundary and read-only verification checks still apply. `make test`
 also executes these display transitions and compares their rendered screens.

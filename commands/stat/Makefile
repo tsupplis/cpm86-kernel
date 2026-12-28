@@ -1,3 +1,4 @@
+.PHONY: all test clean
 INTEL_PLM86=intel_plm86
 INTEL_ASM86=intel_asm86
 INTEL_LOC86=intel_loc86
@@ -39,5 +40,11 @@ stat.loc: stat.obj dpb86.obj scd.obj Makefile
 	$(INTEL_PLM86) $< debug 'optimize(3)' xref
 
 clean:
+	$(RM) -r tests/work
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn ccpmtest.img
 	rm -f *.loc *.mp? *.lnk
+
+# Verify the ordered groups of the built command.
+test: all tests/groups.txt
+	@report=$$(cmdinfo stat.cmd) || exit 1; \
+	printf '%s\n' "$$report" | sed -n 's/.*TYPE(\([^)]*\)).*/\1/p' | diff tests/groups.txt -

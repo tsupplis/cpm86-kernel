@@ -9,7 +9,7 @@ TOOLS=gendef.cmd
 
 SNIPPETS=
 
-.PHONY: all check clean
+.PHONY: all test clean
 .DELETE_ON_ERROR:
 all: $(TOOLS) $(SNIPPETS)
 
@@ -47,9 +47,11 @@ $(TOOLS:.cmd=.h86): %.h86: %.loc %.mp2 Makefile
 %.obj: %.plm Makefile
 	$(INTEL_PLM86) $< debug 'optimize(3)' xref
 
-check: gendef.cmd
-	python3 test/check.py
-
 clean:
+	$(RM) -r tests/work
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn ccpmtest.img
 	rm -f *.loc *.mp? *.lnk
+
+test: all tests/test_check.py tests/pcold.def ../../kernel/apdisks.def ../../kernel/pcdisks.def
+	@set -e; mkdir -p tests/work; trap '$(RM) -r tests/work' EXIT; \
+	TMPDIR="$(CURDIR)/tests/work" python3 -B tests/test_check.py

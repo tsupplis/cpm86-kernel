@@ -54,9 +54,14 @@ loader.h86: loader.a86
 	@grep -qE 'Number of errors: +0\.' $*.log || \
 	  { echo "*** $<: assembly errors"; rm -f $@; exit 1; }
 
-check: all
 clean:
+	$(RM) -r tests/work
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn
 	rm -f *.loc *.mp? *.lnk *.log $(IMAGES) $(INCS)
 
-.PHONY: all check clean
+.PHONY: all test clean
+
+# Verify the ordered groups of the built command.
+test: all tests/groups.txt
+	@report=$$(cmdinfo dskmaint.cmd) || exit 1; \
+	printf '%s\n' "$$report" | sed -n 's/.*TYPE(\([^)]*\)).*/\1/p' | diff tests/groups.txt -

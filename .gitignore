@@ -61,7 +61,6 @@ extra/*.cmd
 /local/
 
 commands/dform/*.inc
-commands/dform/test/__pycache__/
 
 # Generated DDT86 source tables. Keep the bootstrap inputs tracked.
 /commands/ddt86/build/optab.dat
@@ -75,3 +74,11 @@ commands/dform/test/__pycache__/
 /media/blank1440.tmp
 /commands/hdmaint/mbr.hex
 /commands/hdmaint/bootsect.hex
+
+# Preserve the original HEXCOM example alongside its assembly source.
+!/commands/hexcom/hello.com
+!/commands/hexcom/hello.hex
+
+# The kernel owns reusable private images. Other suites use disposable files.
+**/tests/work/
+**/tests/__pycache__/

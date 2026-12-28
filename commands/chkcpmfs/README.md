@@ -104,29 +104,44 @@ allocated-but-unreferenced blocks to recover.
 ## Build and verification
 
 `make` uses the existing Intel PL/M/ASM/LINK/LOC and GENCMD build pattern.
-`make check` runs the compiled command against synthetic BDOS/DPB/DMA cases,
+`make test` runs the compiled command against synthetic BDOS/DPB/DMA cases,
 parameter tests, a compiled counter-overflow test, and exact-byte repair tests
 across all three OS versions. Repair tests cover cancellation, ambiguous
 metadata, timestamp matching, every selected read/write failure position,
 committed prefixes and retry after interruption.
 
-`make check-live` uses disposable images in a temporary directory and the local
-source-built kernel. CP/M and CCP/M cover 320K, 720K, 1200K and 1440K;
-CDOS retains its 320K and FAT-refusal cases. Larger fixtures exercise
-two-byte block numbers above 255 and files spanning high extent numbers.
-Both extent bytes are wildcarded so CP/M-86 also scans those later extents.
-It checks ordinary multi-user/multi-extent scans, write-protection restoration,
-FAT refusal on CDOS, and actual metadata repairs/cancellation/refusal with
-whole-image comparisons. No user disks are used. Native repair fixtures put
-the duplicate in a later physical sector and preserve labels, timestamp
-records, unrelated directory entries, reserved tracks and all file data.
+The live suite runs the same 32 cases on each private kernel image,
+`os.img` and, when present, `os-native.img`. It uses disposable copies under
+`tests/work/` and compares both complete disks after every boot.
+
+| Disk | Cases per image | Checks |
+|---|---:|---|
+| System disk A: | 1 | Verify the directory and block counts against the prepared image. |
+| FAT12 disk B: | 3 | Test empty, labelled and populated 320 KiB disks. Check the expected BDOS response without writing either image. |
+| CP/M disk B: | 16 | Check empty, multi-user/multi-extent, read-only and cross-linked directories at 320, 720, 1200 and 1440 KiB. |
+| CP/M repairs | 12 | Confirm, cancel and refuse an unsafe repair at each of the four sizes. |
+
+With STAT, BDOS 2.2 scans the zero-filled directory area as 64 identical
+entries and reports 63 duplicate extents. The test verifies this historical
+behaviour on the three fixed FAT fixtures. It never requests repair on FAT.
+BDOS 3.1 rejects FAT drives at function 14. Both CHKCPMFS and SHOW must
+report `Invalid Drive` and return to A:. BDOS 4.1 selects B: and CHKCPMFS
+must print the diagnostic supplied by `tests/fat-refusal.txt` at the project
+root. SHOW must still report B: as writable. The diagnostic selects the
+expected response only. All systems run all three FAT cases.
+
+Larger fixtures exercise two-byte block numbers above 255 and files
+spanning high extent numbers. Both extent bytes are wildcarded so CP/M-86
+also scans those later extents. Native repair fixtures put the duplicate in
+a later physical sector and preserve labels, timestamp records, unrelated
+directory entries, reserved tracks and all file data.
 
 | File | Purpose |
 |---|---|
 | `chkcpmfs.plm` | Shared detection, conservative repair planning and confirmations |
 | `rawio.a86` | Guarded local BIOS/XIOS directory I/O and lock/state lifecycle |
 | `scd.a86` | Existing PL/M startup and BDOS interface |
-| `test/` | Compiled command tests and disposable native verification |
+| `tests/` | Compiled command tests and disposable native verification |
 
 ## Native planning-read cache
 
@@ -137,7 +152,7 @@ read is never cached. Arming a confirmed repair disables caching for the rest
 of that session, including execution reads and the final verification scan.
 The CP/M BIOS path retains its existing 128-byte deblocking behavior.
 
-`make check` also executes the linked native adapter against synthetic XIOS
+`make test` also executes the linked native adapter against synthetic XIOS
 for CCP/M and CDOS: adjacent records share physical reads, while
 armed reads, before-image checking and write verification remain fresh.
 

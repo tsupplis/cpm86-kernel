@@ -1,5 +1,5 @@
 # HEXCOM — local command build.
-# all builds the declared tools; check validates them; clean removes generated files.
+# all builds the declared tools; test validates them; clean removes generated files.
 
 CMDINFO=cmdinfo
 TOOLS=hexcom.cmd
@@ -8,7 +8,7 @@ CC=aztec43_acc
 LD=aztec43_acc
 CFLAGS=-squeeze -Osize -I. -D__CPM__
 
-.PHONY: all check clean
+.PHONY: all test clean
 .DELETE_ON_ERROR:
 all: binaries
 
@@ -25,6 +25,10 @@ hexcom.cmd: $(OBJS) Makefile
 clean:
 	rm -rf *.o *.cmd
 
-# Structural validation; byte comparisons or runtime checks are separate where available.
-check: all
-	@set -e; for file in $(TOOLS); do $(CMDINFO) $$file; done
+# Compare the ordered group types with the command’s expected memory layout.
+test: all tests/groups.txt
+	@set -e; for file in $(TOOLS); do \
+	    echo "Checking $$file"; \
+	    report=$$($(CMDINFO) "$$file"); \
+	    printf '%s\n' "$$report" | sed -n 's/.*TYPE(\([^)]*\)).*/\1/p' | diff tests/groups.txt -; \
+	done

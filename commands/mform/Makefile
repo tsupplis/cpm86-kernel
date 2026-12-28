@@ -1,3 +1,4 @@
+.PHONY: all test clean
 RASM86=pcdev_rasm86
 LINK86=pcdev_linkcmd
 
@@ -30,10 +31,15 @@ mform.obj: mform.a86
 	@grep -qE 'Number of errors: +0\.' $*.log || \
 	  { echo "*** $<: assembly errors"; rm -f $@; exit 1; }
 
-check: mform.cmd
 
 clean:
+	$(RM) -r tests/work
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn ccpmtest.img
 	rm -f *.mp? *.lnk *.log
 	rm -f *.loc *.mp? *.lnk
 
+
+# Verify the ordered groups of the built command.
+test: all tests/groups.txt
+	@report=$$(cmdinfo mform.cmd) || exit 1; \
+	printf '%s\n' "$$report" | sed -n 's/.*TYPE(\([^)]*\)).*/\1/p' | diff tests/groups.txt -
