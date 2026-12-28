@@ -26,6 +26,11 @@ for name in ("cpm.sys", "cpmexp.sys"):
     sys.path.insert(0, str(ROOT / 'commands/hdmaint/tests'))
     from test_check_capacity import symbols
     names = symbols(ROOT / 'kernel' / ('pcbios.sym' if name == 'cpm.sys' else 'pcbioexp.sym'))
+    # Ten user-programmable keys precede Home. Empty defaults must not
+    # feed shell commands into editors or other console readers.
+    start = names['PFKTABLE']
+    assert image[start:start+200] == bytes(200), (name, "F1-F10 defaults")
+    assert image[start+200:start+203] == b'\x1bH\0', (name, "Home key moved")
     for site, opcode, target in [(0x2d18, 0xe9, 'FDRESET'),
                                  (0x2d4f, 0xe8, 'FDREGS')]:
         assert image[site] == opcode, (name, hex(site), 'native hook opcode')
