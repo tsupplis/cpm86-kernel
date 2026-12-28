@@ -18,9 +18,6 @@
 ;  copied to/from a table inside the XIOS.  Interactive changes stay local
 ;  until F9 commits all five assignments.  Batch mode validates and reports
 ;  one logical assignment, then writes all five back; errors do not commit.
-;
-;  Reconstruction checks must build assign.cmd directly: make check builds
-;  the assiorg snapshot, whose original banner still matches base/assign.cmd.
 ;***********************************************************
 
 ; ---- BDOS / BIOS numbers -----------------------------------

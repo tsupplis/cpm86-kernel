@@ -49,7 +49,7 @@ test: commands
 	done
 	@bad=$$(find commands kernel media tests tools -path '*/tests/work' -prune -o \
 		\( -type d -name test -o -type f -name '*.py' ! -path 'tools/pack_*.py' \
-		    ! -path 'tools/build_bindings.py' ! -path 'tools/maint_*.py' ! -path 'tools/a86/*' ! -name 'test_*.py' \
+		    ! -path 'tools/build_bindings.py' ! -path 'tools/maint_*.py' ! -name 'test_*.py' \
 		   -o -type f -name 'test_*.py' ! -path '*/tests/*' ! -path 'tests/*' \) -print); \
 	test -z "$$bad" || { echo "Use tests/ and prefix Python tests with test_"; echo "$$bad"; exit 1; }
 	$(MAKE) -C kernel test
