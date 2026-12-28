@@ -21,20 +21,22 @@ GENCMD_BASE = $(shell awk '/DATS +DATA/{s=$$1; $(PARA)}' chkcpmfs.mp2)
 GENCMD_MEM  = $(shell awk '/MEMORY +MEMORY/{s=$$1; $(PARA)}' chkcpmfs.mp2)
 GENCMD_MIN  = $(shell printf '%x' $$((0x$(GENCMD_MEM)-0x$(GENCMD_BASE))))
 
-chkcpmfs.cmd: chkcpmfs.h86 Makefile
+chkcpmfs.cmd: chkcpmfs.h86 chkcpmfs.mp2 Makefile
 	@test -n "$(GENCMD_BASE)" -a -n "$(GENCMD_MEM)" || \
 	  { echo "chkcpmfs: cannot derive DATS/MEMORY from chkcpmfs.mp2"; exit 1; }
 	$(GENCMD) $< 'data[b$(GENCMD_BASE) m$(GENCMD_MIN) xfff]'
 	$(CMDINFO) $@
 
-chkcpmfs.loc: chkcpmfs.obj scd.obj rawio.obj Makefile
-	$(INTEL_LINK86) scd.obj, rawio.obj, chkcpmfs.obj to chkcpmfs.lnk
-	$(INTEL_LOC86) chkcpmfs.lnk 'od(sm(code,dats,data,stack,const))' \
-		'ad(sm(code(0),dats(10000h)))' 'ss(stack(+512))' to chkcpmfs.loc
+chkcpmfs.lnk: chkcpmfs.obj scd.obj rawio.obj Makefile
+	$(INTEL_LINK86) scd.obj, rawio.obj, chkcpmfs.obj to $@
 
-%.h86: %.loc Makefile
+%.loc %.mp2: %.lnk Makefile
+	$(INTEL_LOC86) $< 'od(sm(code,dats,data,stack,const))' \
+		'ad(sm(code(0),dats(10000h)))' 'ss(stack(+512))' to $*.loc
+
+$(TOOLS:.cmd=.h86): %.h86: %.loc %.mp2 Makefile
 	$(INTEL_OH86) $<
-	mv $*.hex $*.h86
+	mv $*.hex $@
 
 %.obj: %.a86 Makefile
 	$(INTEL_ASM86) $<

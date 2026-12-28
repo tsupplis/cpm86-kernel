@@ -51,7 +51,9 @@ test-exp: media
 # Frozen references and pinned hashes guard source cleanup against code drift.
 .PHONY: check
 check: all
+	$(MAKE) -C media check-devtools
 	$(MAKE) -C commands/submit check
+	$(MAKE) -C commands/helphlp check
 	$(MAKE) -C kernel check
 	$(MAKE) -C commands/disk check
 	$(MAKE) -C commands/chkcpmfs check-bdos

@@ -18,3 +18,6 @@ The same presentation rules apply to all three kernel projects.
 
 `make check` verifies this style. `help.hlp` is always generated from `help.dat`;
 do not edit the indexed binary. Style checking does not assert runtime parity.
+
+The Makefile uses `unexpand -a` on the temporary copy. Expanding it again
+must reproduce `help.dat` exactly before conversion to CRLF and indexing.

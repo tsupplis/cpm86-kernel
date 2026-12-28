@@ -9,11 +9,11 @@ all: $(TOOLS) $(SNIPPETS)
 
 tod.obj: tod.a86 baselib.a86 tinylib.a86
 
-%.cmd: %.obj
+%.cmd: %.obj Makefile
 	$(LINK86) $* '[$$sz]'
 	cmdinfo $@
 
-%.obj: %.a86
+%.obj: %.a86 Makefile
 	$(RASM86) $< $$ pz sz
 	[ -f "$@" ]
 

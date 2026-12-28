@@ -112,6 +112,10 @@ gentab: proc options (main);
 		opcnt (len) = opcnt (len) + 1;
 	end;
 
+	/* SKIP starts each line. Terminate the last line in each file. */
+	put file (outfile) skip;
+	put file (litfile) skip;
+
 	deblank: proc (i) returns (char (10) varying);
 		declare i fixed (7);
 		declare temp char (10) varying;
@@ -120,4 +124,4 @@ gentab: proc options (main);
 		end deblank;
 
 	end gentab;
-
+

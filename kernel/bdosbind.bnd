@@ -1,0 +1,36 @@
+; EXP BDOS bindings used by the BIOS, lineedit.lib and putexp.lib.
+; Type   BIOS alias       ASM86 symbol in bdosexp.sym
+;
+; Function 10 calls the console primitives while BDOS is active.
+; RDCNBF handles the fallback path. INPARA and INDSEG locate the buffer.
+code     le_original      RDCNBF
+code     le_abort         CONSTA
+code     le_diskreset     MRSDSY
+code     le_getchar       CONINC
+code     le_putvisible    CONOTC
+code     le_putraw        BCONOT
+word     le_arg           INPARA
+word     le_segment       INDSEG
+
+; INITHOOK installs near offsets for buffered input, abort and disk reset.
+word     BUFVEC           BUFVEC
+word     ABTVEC           ABTVEC
+word     RSTVEC           RSTVEC
+
+; PUTADD saves the active directory search across a log write. Preserve
+; the field widths to avoid overwriting adjacent BDOS state.
+word     search_pos       DIRCNT
+word     caller_fcb       PTUFCB
+word     match_fcb        FCBOFF
+word     search_sector    DIRSCT
+word     system_match     SYSCNT
+
+; Console column, prompt position and printer echo for the line editor.
+byte     le_column        PCARIG
+byte     le_prompt        PPROMP
+byte     le_list          LSTTGL
+
+; Remaining directory search fields saved by PUTADD.
+byte     match_len        DIRCLN
+byte     match_status     DIRCOD
+byte     system_search    SYSSRC

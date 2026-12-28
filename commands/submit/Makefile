@@ -15,13 +15,12 @@ all: $(TOOLS) $(SNIPPETS)
 # BBB and MMM for gencmd's data[bBBB,mMMM,xfff], derived from submit.mp2:
 #   BBB = start of dats segment / 16 (e.g. 1000)
 #   MMM = (start of memory segment - start of dats segment) / 16
-# Recursively expanded on purpose: submit.mp2 only exists once submit.h86 is built.
 PARA = sub(/H$$/,"",s); sub(/.$$/,"",s); sub(/^0+/,"",s); print tolower(s); exit
 SUBMIT_BASE = $(shell awk '/DATS +DATA/{s=$$1; $(PARA)}' submit.mp2)
 SUBMIT_MEM  = $(shell awk '/MEMORY +MEMORY/{s=$$1; $(PARA)}' submit.mp2)
 SUBMIT_MIN  = $(shell printf '%x' $$((0x$(SUBMIT_MEM)-0x$(SUBMIT_BASE))))
 
-submit.cmd: submit.h86
+submit.cmd: submit.h86 submit.mp2 Makefile
 	@test -n "$(SUBMIT_BASE)" -a -n "$(SUBMIT_MEM)" || \
 	  { echo "submit: cannot derive DATS/MEMORY from submit.mp2"; exit 1; }
 	$(GENCMD) $< 'data[b$(SUBMIT_BASE) m$(SUBMIT_MIN) xfff]'
@@ -31,23 +30,25 @@ submit.cmd: submit.h86
 # Unlike pip, the stack sits between dats and the PL/M data: the shipped binary
 # has SP=0130h with PL/M data starting just above it.  PL/M-86 contributes its
 # own stack to the group, so +16 (not +46) is what lands stack_base on 0130h.
-submit.loc: submit.obj scd.obj
-	$(INTEL_LINK86) scd.obj, $(basename $@).obj to $(basename $@).lnk
-	$(INTEL_LOC86) $(basename $@).lnk 'od(sm(code,dats,stack,data,const))' \
-		'ad(sm(code(0),dats(10000h),const(109f0h)))' 'ss(stack(+16))'  to $(basename $@).loc
+submit.lnk: submit.obj scd.obj Makefile
+	$(INTEL_LINK86) scd.obj, submit.obj to $@
 
-%.h86: %.loc
-	$(INTEL_OH86) $^
-	mv $*.hex $*.h86
+%.loc %.mp2: %.lnk Makefile
+	$(INTEL_LOC86) $< 'od(sm(code,dats,stack,data,const))' \
+		'ad(sm(code(0),dats(10000h),const(109f0h)))' 'ss(stack(+16))'  to $*.loc
 
-%.obj: %.a86
-	$(INTEL_ASM86) $^
+$(TOOLS:.cmd=.h86): %.h86: %.loc %.mp2 Makefile
+	$(INTEL_OH86) $<
+	mv $*.hex $@
 
-%.h86: %.a86
-	$(ASM86) $^
+%.obj: %.a86 Makefile
+	$(INTEL_ASM86) $<
 
-%.obj: %.plm
-	$(INTEL_PLM86) $^ debug 'optimize(3)' xref
+%.h86: %.a86 Makefile
+	$(ASM86) $<
+
+%.obj: %.plm Makefile
+	$(INTEL_PLM86) $< debug 'optimize(3)' xref
 
 clean:
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn

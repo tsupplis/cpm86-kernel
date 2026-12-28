@@ -53,6 +53,8 @@ def main(argv):
     with open(image, "rb") as fh:
         data = bytearray(fh.read())
 
+    if len(data) < SECTOR + SECTOR_LEN:
+        sys.exit(f'{image}: missing configuration sector')
     if int.from_bytes(data[SECTOR:SECTOR + 2], "little") != MAGIC:
         data[SECTOR:SECTOR + SECTOR_LEN] = bytes(SECTOR_LEN)
         data[SECTOR:SECTOR + 6] = (

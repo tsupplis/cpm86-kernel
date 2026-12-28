@@ -63,7 +63,7 @@ def main():
 
     fixtures = {
         'pc': (HERE / 'pcold.def').read_bytes(),
-        'apple': (ROOT / 'apdisks.def').read_bytes(),
+        'apple': (ROOT / 'kernel' / 'apdisks.def').read_bytes(),
         # Skew emits a real translation table in full mode; aliases must
         # retain only the DPB equivalence in B mode.
         'skew': b'DISKS 2\r\nDISKDEF 0,1,26,6,1024,243,64,64,2\r\n'

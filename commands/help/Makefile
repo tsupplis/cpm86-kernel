@@ -18,28 +18,32 @@ all: $(TOOLS)
 
 # BBB and MMM for gencmd's data[bBBB,mMMM,xfff], derived from help.mp2:
 #   BBB = start of dats segment / 16 (e.g. 1000)
-#   MMM = static paragraphs + one 128-byte index record.
-# MAXB is the last byte, so MAXB - .MEMORY needs one extra paragraph.
-HELP_WORK = 9
+#   MMM = static DATA plus the larger shipped index (14 records on CCP/M,
+#   7 on CP/M). Each record takes 8 paragraphs. Add one for inclusive MAXB
+#   and round the total up to a multiple of 200h paragraphs (8 KiB).
+HELP_INDEX_RECORDS = 14
 PARA = sub(/H$$/,"",s); sub(/.$$/,"",s); sub(/^0+/,"",s); print tolower(s); exit
 HELP_BASE = $(shell awk '/DATS +DATA/{s=$$1; $(PARA)}' help.mp2)
 HELP_MEM  = $(shell awk '/MEMORY +MEMORY/{s=$$1; $(PARA)}' help.mp2)
-HELP_MIN  = $(shell printf '%x' $$((0x$(HELP_MEM)-0x$(HELP_BASE)+0x$(HELP_WORK))))
+HELP_MIN  = $(shell need=$$((0x$(HELP_MEM) - 0x$(HELP_BASE) + 8 * $(HELP_INDEX_RECORDS) + 1)); \
+                    printf '%x' $$(((need + 0x1ff) / 0x200 * 0x200)))
 
-help.cmd: help.h86 Makefile
+help.cmd: help.h86 help.mp2 Makefile
 	@test -n "$(HELP_BASE)" -a -n "$(HELP_MEM)" || \
 	  { echo "help: cannot derive DATS/MEMORY from help.mp2"; exit 1; }
 	$(GENCMD) $< 'data[b$(HELP_BASE) m$(HELP_MIN) xfff]'
 	$(CMDINFO) $@
 
-help.loc: help.obj scd.obj Makefile
-	$(INTEL_LINK86) scd.obj, $(basename $@).obj to $(basename $@).lnk
-	$(INTEL_LOC86) $(basename $@).lnk 'od(sm(code,dats,data,stack,const))' \
-		'ad(sm(code(0),dats(10000h)))' 'ss(stack(+32))'  to $(basename $@).loc
+help.lnk: help.obj scd.obj Makefile
+	$(INTEL_LINK86) scd.obj, help.obj to $@
 
-%.h86: %.loc Makefile
+%.loc %.mp2: %.lnk Makefile
+	$(INTEL_LOC86) $< 'od(sm(code,dats,data,stack,const))' \
+		'ad(sm(code(0),dats(10000h)))' 'ss(stack(+32))'  to $*.loc
+
+$(TOOLS:.cmd=.h86): %.h86: %.loc %.mp2 Makefile
 	$(INTEL_OH86) $<
-	mv $*.hex $*.h86
+	mv $*.hex $@
 
 %.obj: %.a86 Makefile $(wildcard *.lib *.equ *.def *.inc)
 	$(INTEL_ASM86) $<
@@ -54,3 +58,5 @@ clean:
 # Structural validation; byte comparisons or runtime checks are separate where available.
 check: all
 	@set -e; for file in $(TOOLS); do $(CMDINFO) $$file; done
+	@$(CMDINFO) help.cmd | grep -q 'TYPE(02,DATA).*MIN([^)]*=8192)' || \
+	  { echo "help.cmd: expected 8 KiB DATA minimum"; exit 1; }

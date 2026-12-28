@@ -16,24 +16,27 @@ all: $(TOOLS) $(SNIPPETS)
 # 352h is DRI's own figure from stat.plm: enough for 512 directory entries.
 STATMIN = 352
 
-stat.cmd: stat.h86
+stat.cmd: stat.h86 Makefile
 	$(GENCMD) $< 'data[b1000 m$(STATMIN) xfff]'
 	cmdinfo $@
 
-stat.loc: stat.obj dpb86.obj scd.obj
+stat.obj: scom.plm copyrt.lit
+stat.obj dpb86.obj: comlit.lit dpb.lit
+
+stat.loc: stat.obj dpb86.obj scd.obj Makefile
 	$(INTEL_LINK86) scd.obj, $(basename $@).obj, dpb86.obj to $(basename $@).lnk
 	$(INTEL_LOC86) $(basename $@).lnk 'od(sm(code,dats,data,stack,const))' \
 		'ad(sm(code(0),dats(10000h)))' 'ss(stack(+32))'  to $(basename $@).loc
 
-%.h86: %.loc
-	$(INTEL_OH86) $^
+%.h86: %.loc Makefile
+	$(INTEL_OH86) $<
 	mv $*.hex $*.h86
 
-%.obj: %.a86
-	$(INTEL_ASM86) $^
+%.obj: %.a86 Makefile
+	$(INTEL_ASM86) $<
 
-%.obj: %.plm
-	$(INTEL_PLM86) $^ debug 'optimize(3)' xref
+%.obj: %.plm Makefile
+	$(INTEL_PLM86) $< debug 'optimize(3)' xref
 
 clean:
 	rm -f *.sys *.loc *.cmd *.obj *.h86 *.sym *.lin *.lst *.prn ccpmtest.img

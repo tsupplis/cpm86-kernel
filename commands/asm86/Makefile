@@ -21,24 +21,24 @@ all: $(TOOLS)
 # Both segments are paragraph-aligned, so /16 is just dropping the last hex
 # digit.  DRI's note gave 100h (4K) of symbol table; this build has long used
 # 490h (~18K) instead - keep it, 4K is very tight for a macro assembler.
-# Recursively expanded on purpose: asm86.mp2 only exists once asm86.h86 is built.
 ASM86_SYMTAB = 490
 PARA = sub(/H$$/,"",s); sub(/.$$/,"",s); sub(/^0+/,"",s); print tolower(s); exit
 ASM86_BASE = $(shell awk '/CONST +CONST/{s=$$1; $(PARA)}' asm86.mp2)
 ASM86_MEM  = $(shell awk '/MEMORY +MEMORY/{s=$$1; $(PARA)}' asm86.mp2)
 ASM86_MIN  = $(shell printf '%x' $$((0x$(ASM86_MEM)-0x$(ASM86_BASE)+0x$(ASM86_SYMTAB))))
 
-asm86.cmd: asm86.h86 Makefile
+asm86.cmd: asm86.h86 asm86.mp2 Makefile
 	@test -n "$(ASM86_BASE)" -a -n "$(ASM86_MEM)" || \
 	  { echo "asm86: cannot derive CONST/MEMORY from asm86.mp2"; exit 1; }
 	$(GENCMD) $< 'data[b$(ASM86_BASE), m$(ASM86_MIN), xfff]'
 	$(CMDINFO) $@
 
-asm86.h86: c86lnk.obj mainp.obj f21.mod f22.mod Makefile
-	$(INTEL_LINK86) c86lnk.obj,mainp.obj,f21.mod,f22.mod to asm86.mod
-	$(INTEL_LOC86) asm86.mod nopublics 'ad(sm(code(0))) od(sm(code,const,stack))' to asm86.loc
+asm86.h86: asm86.loc asm86.mp2 Makefile
 	$(INTEL_OH86) asm86.loc to asm86.hex
-	mv asm86.hex asm86.h86
+	mv asm86.hex $@
+
+%.loc %.mp2: %.mod Makefile
+	$(INTEL_LOC86) $< nopublics 'ad(sm(code(0))) od(sm(code,const,stack))' to $*.loc
 
 asm86.mod: c86lnk.obj mainp.obj f21.mod f22.mod Makefile
 	$(INTEL_LINK86) c86lnk.obj,mainp.obj,f21.mod,f22.mod to $@
@@ -70,7 +70,43 @@ f16.mod: instr.obj dline.obj global.obj cm.obj cm2.obj Makefile
 %.obj: %.a86 Makefile
 	$(INTEL_ASM86) $<
 
-%.obj: %.plm Makefile $(wildcard *.lit *.def *.equ *.lib *.h *.dcl *.inc)
+# Explicit PL/M includes also make a removed input a build error.
+brexpr.obj: macro.lit brexpr.x86 ermod.ext exglob.ext
+cm.obj: macro.lit equals.lit struc.lit cmacd.lit ermod.lit scan.ext ermod.ext cm2.ext \
+    cm.lit global.ext
+cm2.obj: macro.lit equals.lit struc.lit cmacd.lit cm.lit symb.ext subr1.ext subr2.ext \
+    scan.ext files.ext exglob.ext
+cmac1.obj cmac2.obj cmac3.obj cmac4.obj cmac5.obj: macro.lit cmacd.lit equals.lit \
+    cmac.lit
+cmsubr.obj: macro.lit equals.lit cmacd.lit outp.lit scan.ext subr1.ext subr2.ext outp.ext \
+    ermod.ext cmsubr.x86
+dline.obj: macro.lit struc.lit equals.lit ermod.lit subr1.ext subr2.ext scan.ext \
+    print.ext instr.ext pseud1.ext pseud2.ext ermod.ext symb.ext exglob.ext dline.x86 \
+    cm.ext
+ermod.obj: macro.lit struc.lit ermod.lit subr1.ext subr2.ext print.ext global.ext
+expr.obj: macro.lit expr.x86 ermod.ext exglob.ext subr2.ext bnf.tex
+files.obj: macro.lit struc.lit dev.lit io.ext subr1.ext subr2.ext text.ext global.ext
+global.obj: macro.lit struc.lit subr2.ext
+instr.obj: macro.lit struc.lit cmacd.lit equals.lit ermod.lit subr1.ext expr.ext symb.ext \
+    scan.ext ermod.ext cmsubr.ext instr.x86
+mainp.obj: macro.lit struc.lit equals.lit dev.lit ermod.lit subr2.ext io.ext files.ext \
+    outp.ext scan.ext print.ext symb.ext ermod.ext mglob.ext text.ext dline.ext
+mnem1.obj mnem2.obj mnem3.obj mnem4.obj: mnem.lit cmlink.ext
+outp.obj: macro.lit struc.lit outp.lit subr2.ext files.ext global.ext
+predef.obj: macro.lit equals.lit
+print.obj: macro.lit struc.lit dev.lit files.ext subr2.ext global.ext text.ext
+pseud1.obj: macro.lit struc.lit equals.lit pseud1.x86 outp.lit subr2.ext print.ext \
+    scan.ext symb.ext expr.ext ermod.ext outp.ext global.ext
+pseud2.obj: macro.lit struc.lit equals.lit ermod.lit files.ext subr1.ext subr2.ext \
+    scan.ext print.ext expr.ext ermod.ext pseud2.x86
+scan.obj: macro.lit struc.lit equals.lit files.ext predef.ext subr2.ext print.ext \
+    global.ext
+subr1.obj text.obj: macro.lit
+subr2.obj: macro.lit struc.lit io.ext
+symb.obj: macro.lit equals.lit struc.lit dev.lit mnem.ext subr1.ext subr2.ext files.ext \
+    text.ext io.ext
+
+%.obj: %.plm Makefile
 	$(INTEL_PLM86) $< debug 'optimize(2)' xref
 
 clean:

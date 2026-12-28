@@ -17,22 +17,23 @@ all: $(TOOLS) $(SNIPPETS)
 #   MMM = static paragraphs + two buffers of two 128-byte records each.
 # MAXB is the last byte, so MAXB - .MEMORY needs one extra paragraph.
 PIP_WORK = 21
-# Recursively expanded on purpose: pip.mp2 only exists once pip.h86 is built.
 PARA = sub(/H$$/,"",s); sub(/.$$/,"",s); sub(/^0+/,"",s); print tolower(s); exit
 PIP_BASE = $(shell awk '/DATS +DATA/{s=$$1; $(PARA)}' pip.mp2)
 PIP_MEM  = $(shell awk '/MEMORY +MEMORY/{s=$$1; $(PARA)}' pip.mp2)
 PIP_MIN  = $(shell printf '%x' $$((0x$(PIP_MEM)-0x$(PIP_BASE)+0x$(PIP_WORK))))
 
-pip.cmd: pip.h86 Makefile
+pip.cmd: pip.h86 pip.mp2 Makefile
 	@test -n "$(PIP_BASE)" -a -n "$(PIP_MEM)" || \
 	  { echo "pip: cannot derive DATS/MEMORY from pip.mp2"; exit 1; }
 	$(GENCMD) $< 'data[b$(PIP_BASE) m$(PIP_MIN) xfff]'
 	cmdinfo $@
 
-pip.loc: pip.obj inpout.obj scd1.obj
-	$(INTEL_LINK86) scd1.obj, inpout.obj, $(basename $@).obj to $(basename $@).lnk
-	$(INTEL_LOC86) $(basename $@).lnk 'od(sm(code,dats,data,stack,const))' \
-		'ad(sm(code(0),dats(10000h)))' 'ss(stack(+32))'  to $(basename $@).loc
+pip.lnk: pip.obj inpout.obj scd1.obj Makefile
+	$(INTEL_LINK86) scd1.obj, inpout.obj, pip.obj to $@
+
+%.loc %.mp2: %.lnk Makefile
+	$(INTEL_LOC86) $< 'od(sm(code,dats,data,stack,const))' \
+		'ad(sm(code(0),dats(10000h)))' 'ss(stack(+32))'  to $*.loc
 
 bptest.cmd: bptest.h86
 	$(GENCMD) $< 8080
@@ -42,9 +43,9 @@ bptest.h86: bptest.a86
 	unix2dos $<
 	$(CPM_ASM86) $<
 
-%.h86: %.loc
-	$(INTEL_OH86) $^
-	mv $*.hex $*.h86
+$(TOOLS:.cmd=.h86): %.h86: %.loc %.mp2 Makefile
+	$(INTEL_OH86) $<
+	mv $*.hex $@
 
 %.obj: %.a86
 	$(INTEL_ASM86) $^

@@ -11,13 +11,13 @@ config.obj: config.a86
 
 # config is an 8080-model CMD: one CODE group holding code, data and stack,
 # with the base page at 0-0FFh.  Collapsing the data group keeps it that way.
-%.cmd: %.obj
+%.cmd: %.obj Makefile
 	$(LINK86) $* '[$$sz, cod[ori[0]], dat[ori[0],max[0]]]'
 	cmdinfo $@
 
 # RASM-86 exits 0 and still writes an .obj when it reports errors, so neither
 # the exit status nor the file's existence can be trusted; check the count.
-%.obj: %.a86
+%.obj: %.a86 Makefile
 	unix2dos $<
 	rm -f $@
 	@$(RASM86) $< $$ pz sz > $*.log 2>&1; cat $*.log

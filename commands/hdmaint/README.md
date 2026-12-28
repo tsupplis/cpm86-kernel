@@ -81,7 +81,7 @@ in `hdboot.inc`. Normal builds never extract bytes from the reference CMD.
 
 CODE/DATA origins preserve the boot stages' shared offset space. Runtime-only
 buffers beyond the serialized loader use EQU addresses. A SEGFIX macro keeps
-short indexed CS overrides from widening under ASM86. `bootcheck.py` removes
+short indexed CS overrides from widening under ASM86. The Makefile checks and skips
 only the exact declaration-only AUX records for the MBR/boot-sector far-jump
 targets before H862BIN; unexpected declarations stop the build.
 

@@ -62,3 +62,16 @@ extra/*.cmd
 
 commands/dform/*.inc
 commands/dform/test/__pycache__/
+
+# Generated DDT86 source tables. Keep the bootstrap inputs tracked.
+/commands/ddt86/build/optab.dat
+/commands/ddt86/build/optab.lit
+
+/commands/helphlp/helpwrk/
+
+# Logical media templates
+/media/blank320.tmp
+/media/blank720.tmp
+/media/blank1440.tmp
+/commands/hdmaint/mbr.hex
+/commands/hdmaint/bootsect.hex

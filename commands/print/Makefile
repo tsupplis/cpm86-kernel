@@ -15,7 +15,7 @@ all: $(TOOLS)
 %.h86: %.a86 Makefile
 	$(ASM86) $<
 
-check: $(TOOLS)
+check: all
 
 clean:
 	rm -f *.cmd *.obj *.h86 *.sym *.lst *.prn *.log

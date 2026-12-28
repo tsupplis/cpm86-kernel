@@ -174,7 +174,7 @@ Original/patched binaries live in `base/`; source builds live in `commands/`. Im
 | `help.hlp` | Original | Rebuilt for every core distribution; includes new tools too |
 | `mform` | Original | Reconstructed CP/M-86 source |
 | `pip` | DR-patched | CCP/M-86 3.1 port |
-| `print` | Original | Labelled assembly reconstruction; maintained and frozen builds match the original exactly |
+| `print` | Original | Labelled assembly reconstruction of the resident printer spooler |
 | `setup` | Updated 1.0→1.2 | Reconstructed CP/M-86 source |
 | `stat` | Original | Adapted from CP/M-80 2.2 |
 | `submit`  | DR-patched | Adapted from CP/M-80 2.2 |
@@ -295,7 +295,7 @@ All standard and EXP system disks include `dredix.cmd`, `help.edx` (F7 help) and
 | `cpm86-320-at.img` | Same commands, AT-compatible clock |
 | `cpm86-exp-320.img` | Core, assembler tools, DREDIX, EXP command-line editing and CP/M-816 on V20/V30 |
 | `cpm86-exp-320-at.img` | Same commands and AT clock, EXP editor and CP/M-816 on V20/V30 |
-| `cpm86-320-dev.img` | Digital Research dev tools + BASIC development |
+| `cpm86-320-dev.img` | Digital Research tools, BASIC, ASM80 and HEXCOM (disk full) |
 | `cpm86-8080.img` | RUNZ80 plus CP/M-80 tools, libraries and examples from `cpm80/` |
 | `cpm86-chkcpmfs.img` | Bootable maintenance disk with CHKCPMFS, DFORM, DCOPY, DCOMP, HDMAINT, PIP and STAT |
 
@@ -303,14 +303,14 @@ All standard and EXP system disks include `dredix.cmd`, `help.edx` (F7 help) and
 
 | Image | Contents |
 | --- | --- |
-| `cpm86-720-at.img` | Core, DREDIX, RUNZ80, CHKCPMFS, development tools and AT-compatible clock |
+| `cpm86-720-at.img` | Core, DREDIX, RUNZ80, CHKCPMFS, development tools including ASM80 and HEXCOM, and AT-compatible clock |
 | `cpm86-1440-at.img` | Same as the corresponding 720K disk, plus DFORM, DCOPY, DCOMP and HDMAINT |
 
 **CP/M-816 configuration (V20/V30)**
 
 | Image | Contents |
 | --- | --- |
-| `cpm86-exp-720-at.img` | CP/M-816-capable `cpmexp.sys`, DREDIX, RUNZ80, CHKCPMFS and development tools |
+| `cpm86-exp-720-at.img` | CP/M-816-capable `cpmexp.sys`, DREDIX, RUNZ80, CHKCPMFS and development tools including ASM80 and HEXCOM |
 | `cpm86-exp-1440-at.img` | Same as the corresponding 720K disk, plus DFORM, DCOPY, DCOMP and HDMAINT |
 
 | Image constraint | Detail |

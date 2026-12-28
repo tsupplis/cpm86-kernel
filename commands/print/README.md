@@ -1,10 +1,10 @@
 # PRINT V1.1 reconstruction
 
 `print.a86` is the maintained disassembly of `../../base/print.cmd`.
-Build with ASM86 and GENCMD:
+Use ASM86 and GENCMD to build the command.
 
 ```sh
-make -C commands/print check
+make -C commands/print
 ```
 
 The file contains a 128-byte CMD header, 3,024 bytes of CODE, 1,952 bytes of
@@ -47,8 +47,5 @@ CODE offsets 0BB1h (resident DATA segment) and 0BC5h (reentrancy lock) are
 also used to access a previously loaded copy. Keep those interfaces in mind
 before modifying the resident layout or mixing different PRINT versions.
 
-`make check` compares headers, code, data and padding against the original,
-proving that no original addresses, displacements or encodings changed.
-It does not run the resident interrupt handlers or exercise a printer.
 The distribution Makefile uses `commands/print/print.cmd` for every image
 that includes PRINT.

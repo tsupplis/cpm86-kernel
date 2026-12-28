@@ -1,11 +1,11 @@
 # HDMAINT — local command build.
 # all builds the declared tools; check validates them; clean removes generated files.
 
-CMDINFO=cmdinfo
+CMDINFO=pcdev_cmdinfo
 ASM86=cpm86_asm86
 GENCMD=cpm86_gencmd
-H862BIN=h862bin
-BIN2ASM=bin2asm
+H862BIN=pcdev_h862bin
+BIN2ASM=pcdev_bin2asm
 
 IMAGES=mbr.bin bootsect.bin loader.bin
 INCS=$(IMAGES:.bin=.inc)
@@ -16,27 +16,38 @@ TOOLS=hdmaint.cmd
 .DELETE_ON_ERROR:
 all: $(TOOLS)
 
-# Original layout: separate CODE/DATA and an allocation-only 32K EXTRA group.
-%.cmd: %.h86 Makefile
+# The reset target adds a declaration for FFFF:0000. Only CODE, DATA
+# and an allocation-only 32 KiB EXTRA belong in the command.
+hdmaint.cmd: hdmain.h86 Makefile
 	$(GENCMD) $< 'extra[m800]'
-	@$(CMDINFO) $@
+	mv hdmain.cmd $@
+	$(CMDINFO) $@
 
-hdmaint.h86: %.h86: %.a86 hdboot.inc $(INCS) Makefile
-	$(ASM86) $<
-	# The absolute BIOS reset label emits a declaration-only H86 record.
-	# Remove that record so GENCMD does not invent an empty AUX group.
-	# Instruction bytes (including JMPF FFFF:0000) remain unchanged.
-	@python3 -c "from pathlib import Path; p=Path('$@'); b=p.read_bytes(); marker=b':02000085FFFF7B\r\n'; assert b.startswith(marker), 'Unexpected absolute-segment declaration'; p.write_bytes(b[len(marker):])"
+hdmain.h86: hdmaint.h86 Makefile
+	printf ':02000085FFFF7B\r\n' > $@
+	dd if=$< bs=17 count=1 | cmp - $@
+	dd if=$< of=$@ bs=17 skip=1
 
-# Assemble each disk stage at its own original offsets. H862BIN checks that
-# CODE and DATA form a contiguous flat image, without holes or overlaps.
+hdmaint.h86: hdboot.inc $(INCS)
 %.h86: %.a86 Makefile
 	$(ASM86) $<
 
-%.flat.h86: %.h86 bootcheck.py Makefile
-	python3 bootcheck.py normalize $< $@
+# Each absolute JMPF target adds one 17-byte H86 declaration (CRLF).
+# Check the exact records before passing the remaining image to H862BIN.
+mbr.hex: mbr.h86 Makefile
+	printf ':02000085006019\r\n:02000085000079\r\n' > $@
+	dd if=$< bs=17 count=2 | cmp - $@
+	dd if=$< of=$@ bs=17 skip=2
 
-%.bin: %.flat.h86
+bootsect.hex: bootsect.h86 Makefile
+	printf ':0200008507C0B2\r\n:02000085302029\r\n' > $@
+	dd if=$< bs=17 count=2 | cmp - $@
+	dd if=$< of=$@ bs=17 skip=2
+
+mbr.bin: mbr.hex
+bootsect.bin: bootsect.hex
+loader.bin: loader.h86
+$(IMAGES):
 	$(H862BIN) $< $@
 
 %.inc: %.bin Makefile
@@ -52,4 +63,4 @@ check: $(TOOLS) $(IMAGES)
 	python3 test/renew.py
 
 clean:
-	rm -f *.cmd *.obj *.h86 *.sym *.lst *.prn *.log $(IMAGES) $(INCS)
+	rm -f *.cmd *.obj *.hex *.h86 *.sym *.lst *.prn *.log $(IMAGES) $(INCS)

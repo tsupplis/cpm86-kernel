@@ -20,26 +20,27 @@ all: $(TOOLS)
 #   MMM = static paragraphs + 1 KiB of text + two 128-byte buffers.
 # MAXB is the last byte, so MAXB - .MEMORY needs one extra paragraph.
 ED_WORK = 51
-# Recursively expanded on purpose: ed.mp2 only exists once ed.h86 is built.
 PARA = sub(/H$$/,"",s); sub(/.$$/,"",s); sub(/^0+/,"",s); print tolower(s); exit
 ED_BASE = $(shell awk '/DATS +DATA/{s=$$1; $(PARA)}' ed.mp2)
 ED_MEM  = $(shell awk '/MEMORY +MEMORY/{s=$$1; $(PARA)}' ed.mp2)
 ED_MIN  = $(shell printf '%x' $$((0x$(ED_MEM)-0x$(ED_BASE)+0x$(ED_WORK))))
 
-ed.cmd: ed.h86 Makefile
+ed.cmd: ed.h86 ed.mp2 Makefile
 	@test -n "$(ED_BASE)" -a -n "$(ED_MEM)" || \
 	  { echo "ed: cannot derive DATS/MEMORY from ed.mp2"; exit 1; }
 	$(GENCMD) $< 'data[b$(ED_BASE) m$(ED_MIN) xfff]'
 	$(CMDINFO) $@
 
-ed.loc: ed.obj scd.obj Makefile
-	$(INTEL_LINK86) scd.obj, $(basename $@).obj to $(basename $@).lnk
-	$(INTEL_LOC86) $(basename $@).lnk 'od(sm(code,dats,data,stack,const))' \
-		'ad(sm(code(0),dats(10000h)))' 'ss(stack(+32))'  to $(basename $@).loc
+ed.lnk: ed.obj scd.obj Makefile
+	$(INTEL_LINK86) scd.obj, ed.obj to $@
 
-%.h86: %.loc Makefile
+%.loc %.mp2: %.lnk Makefile
+	$(INTEL_LOC86) $< 'od(sm(code,dats,data,stack,const))' \
+		'ad(sm(code(0),dats(10000h)))' 'ss(stack(+32))'  to $*.loc
+
+$(TOOLS:.cmd=.h86): %.h86: %.loc %.mp2 Makefile
 	$(INTEL_OH86) $<
-	mv $*.hex $*.h86
+	mv $*.hex $@
 
 %.obj: %.a86 Makefile
 	$(INTEL_ASM86) $<

@@ -1,0 +1,23 @@
+; EXP CCP bindings used by pc816.lib and putexp.lib.
+; Type   BIOS alias       ASM86 symbol in ccpexp.sym
+;
+; PROMPTEVT is a string in CSEG. The hook compares its address with DX.
+; INITPUT chains through CMDHOOK, falling back to TRNCMD_STD. Use the
+; spelling printed in the symbol map. Wider accesses use WORD PTR.
+code     prompt_evt       PROMPTEVT
+code     std_cmd          TRNCMDSTD
+byte     ccp_hook         CMDHOOK
+byte     ccp_file         WKFCB
+code     ccp_open         OPENW
+code     ccp_cmd          TRNCMO
+code     ccp_error        COMERR
+code     ccp_exit         CCPLOP
+code     ccp_crlf         CRLF
+code     ccp_restore      SLCRDR
+code     ccp_parse        GTFNAM
+code     ccp_parse2       GTFNAS
+byte     ccp_drive        TDRVNU
+byte     ccp_tail         PNTCMD
+byte     ccp_buffer       CMBUFF
+; The bridge loads the address of STACK into SP.
+byte     ccp_stack        STACK

@@ -8,9 +8,11 @@ HELPCMD=../help/help.cmd
 
 all: help.hlp
 
-check: all
+check: all test/test_help_style.py
 	python3 -B test/test_help_style.py help.dat
 
+# Approved exception B12. HELPHLP may ask HELP to build a missing
+# HELP.CMD for the native [C] indexer. HELP owns the executable.
 $(HELPCMD):
 	$(MAKE) -C ../help help.cmd
 
@@ -18,16 +20,17 @@ $(HELPCMD):
 # repository's text remains editable without rebuilding a malformed index.
 # Tabs compact space runs in that copy only; displayed columns are asserted
 # identical, preserving space on the 320 KB system disk.
-help.hlp: $(HELPCMD) help.dat test/test_help_style.py build_help_tabs.py Makefile
-	python3 -B test/test_help_style.py help.dat
-	@set -e; tmp=$$(mktemp -d); \
-	trap 'rm -rf "$$tmp"' EXIT HUP INT TERM; \
-	cp $(HELPCMD) "$$tmp/help.cmd"; \
-	cp help.dat "$$tmp/help.dat"; \
-	python3 build_help_tabs.py "$$tmp/help.dat"; \
-	unix2dos "$$tmp/help.dat"; \
-	(cd "$$tmp" && emu2 help.cmd '[C]') && cp "$$tmp/help.hlp" $@
-	@test -s $@
+help.hlp: $(HELPCMD) help.dat Makefile
+	mkdir -p helpwrk
+	cp $(HELPCMD) helpwrk/help.cmd
+	LC_ALL=C unexpand -a help.dat > helpwrk/help.dat
+	LC_ALL=C expand helpwrk/help.dat | cmp - help.dat
+	unix2dos helpwrk/help.dat
+	$(RM) helpwrk/help.hlp
+	cd helpwrk && emu2 help.cmd '[C]'
+	test -s helpwrk/help.hlp
+	mv helpwrk/help.hlp $@
 
 clean:
-	rm -f help.hlp
+	$(RM) help.hlp helpwrk/help.cmd helpwrk/help.dat helpwrk/help.hlp
+	@test ! -d helpwrk || rmdir helpwrk

@@ -1,3 +1,6 @@
+PYTHON ?= python3
+BINDINGS ?= ../tools/build_bindings.py
+
 .PHONY: all check clean gendef
 all: cpm.sys cpmorg.sys cpmexp.sys mbc816.sys mbcv20.sys ad88.sys
 
@@ -6,6 +9,8 @@ gendef: ../commands/gendef/gendef.cmd
 .PHONY: FORCE_GENDEF
 FORCE_GENDEF:
 
+# Approved exception B14. The kernel may invoke GENDEF to refresh
+# its gendef.cmd tool before generating apdisks.lib and pcdisks.lib.
 ../commands/gendef/gendef.cmd: FORCE_GENDEF
 	$(MAKE) -C ../commands/gendef gendef.cmd
 
@@ -87,7 +92,12 @@ cpmexp.h86: ccpexp.h86 bdosexp.h86
 %.h86: %.a86
 	cpm86_asm86 $<
 
-# EXP-only 8080 bridge: bindings follow the assembled CCP; no runtime patches.
+# Require the map producers and their consumer even when old H86 files
+# exist. Make can skip an implicit rule if its source has disappeared.
+ccpexp.h86 bdosexp.h86 pcbioexp.h86: %.h86: %.a86
+
+# ASM86 emits the load image and symbol table together. Reassemble the
+# image if its companion is missing, before either output is consumed.
 ifeq ($(wildcard ccpexp.sym),)
 .PHONY: need-ccp-symbols
 ccpexp.h86: need-ccp-symbols
@@ -95,11 +105,6 @@ endif
 ccpexp.sym: ccpexp.h86
 	@test -s $@
 
-ccpexp.equ: ccpexp.sym ../tools/build_ccp_bindings.py
-	python3 -B ../tools/build_ccp_bindings.py $< $@
-
-# ASM86 emits the load image and symbol table together. Reassemble the
-# image if its companion is missing, before either output is consumed.
 ifeq ($(wildcard bdosexp.sym),)
 .PHONY: need-bdos-symbols
 bdosexp.h86: need-bdos-symbols
@@ -107,8 +112,13 @@ endif
 bdosexp.sym: bdosexp.h86
 	@test -s $@
 
-bdosbind.equ: bdosexp.sym ../tools/build_bdos_bindings.py
-	python3 -B ../tools/build_bdos_bindings.py $< $@
+# The EXP BIOS imports typed labels at the offsets from each assembly.
+# Each list owns its aliases and types. Only the matching map supplies addresses.
+ccpexp.equ: ccpexp.sym ccpexp.bnd $(BINDINGS) Makefile
+	$(PYTHON) -B $(BINDINGS) $< ccpexp.bnd $@
+
+bdosbind.equ: bdosexp.sym bdosbind.bnd $(BINDINGS) Makefile
+	$(PYTHON) -B $(BINDINGS) $< bdosbind.bnd $@
 
 pcbioexp.h86: putexp.lib pc816.lib pc816x.lib ccpexp.equ bdosbind.equ lineedit.lib
 

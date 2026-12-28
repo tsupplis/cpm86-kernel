@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import unittest
 
+import build_bindings
 import test_kernel_baseline
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +27,49 @@ def changed_hex(data, address=None):
                 lines[i] = b':' + record.hex().upper().encode() + b'\r\n'
                 return b''.join(lines)
     raise AssertionError('No CODE load record')
+
+
+class BindingTests(unittest.TestCase):
+    """Use a synthetic ASM86 map so the expected offsets are independent."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix='binding-')
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.symbols = root / 'unit.sym'
+        self.bindings = root / 'unit.bnd'
+        self.output = root / 'unit.equ'
+        self.symbols.write_bytes(b'\f0000 VARIABLES\r\n0012 PTR1\t00AC FLAG\r\n'
+                                 b'0000 LABELS\r\nABCD OPEN\r\n\x1aFFFF OLD')
+
+    def test_typed_bindings_in_list_order(self):
+        self.bindings.write_text('; imports\ncode start OPEN\nbyte flag FLAG\nword ptr_1 PTR1\n')
+        build_bindings.generate(self.symbols, self.bindings, self.output)
+        self.assertEqual(self.output.read_text().splitlines()[1:], [
+            'cseg', ' org 0ABCDh', 'start:',
+            'dseg', ' org 000ACh', 'flag rb 0',
+            'dseg', ' org 00012h', 'ptr_1 rw 0',
+        ])
+
+    def test_bad_input_preserves_previous_include(self):
+        self.output.write_text('previous\n')
+        for row, error in [
+                ('byte bad OLD', 'OLD missing'),
+                ('code ST_ART OPEN', 'duplicate alias'),
+                ('long bad FLAG', 'expected'),
+                ('word bad', 'expected'),
+                ('byte bad-name FLAG', 'invalid alias')]:
+            with self.subTest(row=row):
+                self.bindings.write_text('code start OPEN\n' + row + '\n')
+                with self.assertRaisesRegex(SystemExit, 'unit.bnd:2: ' + error):
+                    build_bindings.generate(self.symbols, self.bindings, self.output)
+                self.assertEqual(self.output.read_text(), 'previous\n')
+
+    def test_ambiguous_symbol_fails(self):
+        self.symbols.write_text('0001 OPEN\n0002 OPEN\n')
+        self.bindings.write_text('code start OPEN\n')
+        with self.assertRaisesRegex(SystemExit, 'unit.sym:2: duplicate symbol OPEN'):
+            build_bindings.generate(self.symbols, self.bindings, self.output)
 
 
 class KernelGuardTests(unittest.TestCase):

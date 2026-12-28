@@ -13,7 +13,9 @@ all: $(TOOLS)
 
 dform.obj: dform.a86 ccpmio.a86 $(INCS) Makefile
 
-# Let DSKMAINT check its inputs on every build. Consumers track the binary timestamps.
+# Approved exception B13. DFORM may invoke DSKMAINT to refresh
+# bootsect.bin and loader.bin for the formatter.
+# DSKMAINT owns these files. DFORM tracks their timestamps.
 .PHONY: FORCE
 FORCE:
 

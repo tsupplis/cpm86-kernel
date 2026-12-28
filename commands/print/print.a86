@@ -3,9 +3,7 @@
 ; PRINT V1.1 - CP/M-86 V1.1 resident printer/spooler.
 ; Copyright (C) 1980 Digital Research.
 ;
-; Reconstructed from ../../base/print.cmd. printorg.a86 is the frozen
-; invariant; print.a86 is the maintained source. Both initially reproduce
-; the entire original CMD, including its 16-byte record padding.
+; Reconstructed from ../../base/print.cmd with 16 bytes of record padding.
 ;
 ; Command line (shipped explicit-file mode):
 ;
@@ -32,7 +30,7 @@
 ;   cpm86_asm86 print.a86
 ;   cpm86_gencmd print.h86
 ; Or, from the repository root:
-;   make -C commands/print check
+;   make -C commands/print
 ; Native CP/M equivalents: ASM86 PRINT, then GENCMD PRINT.
 ; GENCMD uses its default separate CODE/DATA layout; no switches required.
 ;
@@ -47,7 +45,6 @@
 ;
 ; CODE and DATA are separate, each with origin zero. Executable bytes use
 ; mnemonics; configuration, saved state, patch space and padding use DB/DW.
-; make check verifies every byte and therefore every original displacement.
 ; ----------------------------------------------------------------------
 
 int_e2_offset	equ	388h

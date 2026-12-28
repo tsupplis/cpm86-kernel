@@ -24,26 +24,28 @@ GENCMD_BASE = $(shell awk '/DATS +DATA/{s=$$1; $(PARA)}' gencmd.mp2)
 GENCMD_MEM  = $(shell awk '/MEMORY +MEMORY/{s=$$1; $(PARA)}' gencmd.mp2)
 GENCMD_MIN  = $(shell printf '%x' $$((0x$(GENCMD_MEM)-0x$(GENCMD_BASE)+0x$(GENCMD_WORK))))
 
-gencmd.cmd: gencmd.h86 Makefile
+gencmd.cmd: gencmd.h86 gencmd.mp2 Makefile
 	@test -n "$(GENCMD_BASE)" -a -n "$(GENCMD_MEM)" || \
 	  { echo "gencmd: cannot derive DATS/MEMORY from gencmd.mp2"; exit 1; }
 	$(GENCMD) $< 'data[b$(GENCMD_BASE) m$(GENCMD_MIN) xfff]'
 	$(CMDINFO) $@
 
-%.cmd: %.h86 Makefile
+%.cmd: %.h86 gencmd.mp2 Makefile
 	@test -n "$(GENCMD_BASE)" -a -n "$(GENCMD_MEM)" || \
 	  { echo "gencmd: cannot derive DATS/MEMORY from gencmd.mp2"; exit 1; }
 	$(GENCMD) $< 'data[b$(GENCMD_BASE) m$(GENCMD_MIN) xfff]'
 	$(CMDINFO) $@
 
-gencmd.loc: gencmd.obj scd.obj Makefile
-	$(INTEL_LINK86) scd.obj, $(basename $@).obj to $(basename $@).lnk
-	$(INTEL_LOC86) $(basename $@).lnk 'od(sm(code,dats,data,stack,const))' \
-		'ad(sm(code(0),dats(10000h)))' 'ss(stack(+32))' to $(basename $@).loc
+gencmd.lnk: gencmd.obj scd.obj Makefile
+	$(INTEL_LINK86) scd.obj, gencmd.obj to $@
 
-%.h86: %.loc Makefile
+%.loc %.mp2: %.lnk Makefile
+	$(INTEL_LOC86) $< 'od(sm(code,dats,data,stack,const))' \
+		'ad(sm(code(0),dats(10000h)))' 'ss(stack(+32))' to $*.loc
+
+$(TOOLS:.cmd=.h86): %.h86: %.loc %.mp2 Makefile
 	$(INTEL_OH86) $<
-	mv $*.hex $*.h86
+	mv $*.hex $@
 
 %.obj: %.a86 Makefile
 	$(INTEL_ASM86) $<
@@ -58,7 +60,7 @@ clean:
 test.h86: gencmd.h86 Makefile
 	cp $< $@
 
-test.cmd: test.h86 gencmd.cmd Makefile
+test.cmd: test.h86 gencmd.cmd gencmd.mp2 Makefile
 	@test -n "$(GENCMD_BASE)" -a -n "$(GENCMD_MEM)" || \
 	  { echo "gencmd: cannot derive DATS/MEMORY from gencmd.mp2"; exit 1; }
 	emu2 gencmd.cmd test.h86 'data[b$(GENCMD_BASE) m$(GENCMD_MIN) xfff]'
