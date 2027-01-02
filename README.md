@@ -23,7 +23,7 @@ An explicit extension, as in `RUNZ80 NAME.COM`, selects only that file. [RUNZ80]
 | **CP/M-816** | (EXP only) Native CP/M-86 CMD and 8080 CP/M-80 2.2 COM programs on V20/V30; standard CP/M-86 kernel remains available. you can use the PCE derived emulator [PCE 286](https://github.com/tsupplis/pce-286) for v20/v30 emulation on development/unix host |
 | **Standalone CP/M-80** | On a NEC V20/V30 PC, the same CP/M-86 loader can boot CP/M-80 2.2 in 8080 mode. The add-on includes an optional boot selector for choosing between CP/M-80 and your own CP/M-86 kernel. [cpm80-kernel boot options](https://github.com/tsupplis/cpm80-kernel#boot) |
 | Development tools | DR development chain, DR & Microsoft BASIC, native ASM80/HEXCOM and a separate CP/M-80 tools disk |
-| **Y2K** fixes | Correct year-2000 leap handling, optional BIOS RTC date initialization and a 1980–2079 display window |
+| **Y2K** fixes | Correct year-2000 leap handling, optional BIOS RTC date and time initialization and a 1980–2079 display window |
 | Usability and bug fixes | [Console output redirection with PUT](#redirection) (EXP only), DREDIX full-screen text editor, command-line editing and recall (EXP only), enhanced SUBMIT, configuration tools, disk maintenance and filesystem checking |
 | Reliability | Both PC kernels protect replacement floppies across drive resets and check software disk protection on attribute changes. EXP includes CP/M-816 loader safeguards. |
 | Storage | 320K distributions, native **720K/1.2M/1.44M** support in both BIOSes (compatible with 144FEAT2, no need for specific bootloader), and CP/M hard-disk volumes up to **31.5 MiB** (Native Replacement for CVV) |

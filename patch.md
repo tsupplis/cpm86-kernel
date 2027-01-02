@@ -11,7 +11,7 @@ here so the archive retains its original contents.
 | Reconstruction | [CCP, BDOS and PC BIOS](#reconstruction-changes) |
 | CCP | [REN destination and cancelled drive selection](#ccp-corrections) |
 | BDOS | [Memory release, attribute protection and cross-drive reset](#bdos-corrections) |
-| Standard and EXP | [RTC date](#rtc-date), [leap year](#year-2000-leap-year), [displayed century](#displayed-century), [disk formats](#disk-formats), [floppy relogin](#same-drive-floppy-relogin), [cache error recovery](#cache-error-recovery) |
+| Standard and EXP | [RTC date and time](#rtc-date-and-time), [leap year](#year-2000-leap-year), [displayed century](#displayed-century), [disk formats](#disk-formats), [floppy relogin](#same-drive-floppy-relogin), [cache error recovery](#cache-error-recovery) |
 | EXP only | [Disk reset](#exp-disk-reset), [CP/M-816 and SAVE](#cpm-816-configuration), [line editor](#exp-line-editor), [PUT](#put-redirection) |
 
 The [source table](README.md#kernel-source-sets) identifies each build.
@@ -77,17 +77,23 @@ set in the IBM PC/XT 1.1 release. They list 08 and 15 as absent, locate 10 at
 
 ## Standard and EXP PC kernels
 
-### RTC date
+### RTC date and time
 
 At cold start, `INIT_RTC` requests the date with `INT 1Ah/AH=04h`. A valid
 reply sets the entire date. An unsupported service, carry error, invalid BCD
 or impossible date leaves the default intact. Stock XT firmware needs an
-extension to supply this service. Time initialization is unchanged and
-ATINIT can still set the clock later.
+extension to supply this service.
 
-The [RTC layout](mapping.md#optional-bios-rtc-date) shows the original
-three-byte call site and the 214 bytes of reclaimable initialization space.
-[RTC tests](kernel/tests/test_cpm86_rtc_date.py) cover 25 firmware replies per BIOS.
+`INIT_TIME` then requests the time with `INT 1Ah/AH=02h`, under the same
+rules: an invalid reply keeps `00:00:00` and the date already read. It sets
+both the ASCII and the packed BCD clocks. A time of `00:00:00` repeats both
+requests once, because the date may have been read before midnight. The clock
+can be up to one second off the RTC. ATINIT can still set the clock later.
+
+The [RTC layout](mapping.md#optional-bios-rtc-date-and-time) shows the original
+three-byte call site and the 214 date and 132 time bytes of reclaimable
+initialization space. No existing symbol moved.
+[RTC tests](kernel/tests/test_cpm86_rtc_date.py) cover 49 firmware replies per BIOS.
 
 ### Year 2000 leap year
 

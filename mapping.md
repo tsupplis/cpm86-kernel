@@ -323,7 +323,7 @@ The `accepted-read` and `other-drive-retry` cases in
 [the recovery suite](tests/test_recovery.py) check disk contents and
 the reported drive and track on disposable media.
 
-### Optional BIOS RTC date
+### Optional BIOS RTC date and time
 
 Applies to `pcbios.a86` and `pcbioexp.a86`.
 
@@ -332,30 +332,37 @@ Applies to `pcbios.a86` and `pcbioexp.a86`.
 | `3CDFh`–`3CE1h` | Existing three-byte cold-start CALL now targets `INIT_RTC` |
 | `4400h`–`44D5h` | Cold-only RTC helper and month-length table in 214 bytes of INIT padding |
 | `4412h` | `INT 1Ah` instruction, with `AH=04h` |
-| `44D6h` | `RTC_END`, first byte after the helper |
+| `449Bh`–`449Dh` | Jump from the date helper to `INIT_TIME` |
+| `44D6h` | `RTC_END`, first byte after the date helper |
+| `44E0h`–`4563h` | Cold-only `INIT_TIME` in 132 bytes of INIT padding |
+| `44F2h` | `INT 1Ah` instruction, with `AH=02h` |
+| `4564h` | `TIME_END`, first byte after the time helper |
 | `4780h` | Existing `CFG_BUF` boundary, unchanged |
 
-The helper finishes by jumping to the original `RESETIO`. Disk buffering reuses
+`INIT_TIME` finishes by jumping to the original `RESETIO`. Disk buffering reuses
 this space after boot.
 
 | BIOS response | Cold-start result |
 | --- | --- |
 | Valid RTC date | Set century, year, month and day together |
 | Unsupported call, carry error, invalid BCD or impossible date | Keep the existing default date |
+| Valid RTC time | Set the ASCII clock and `DHOUR`, `DMINUTE` and `DSECOND` together |
+| Unsupported call, carry error, invalid BCD or impossible time | Keep `00:00:00` |
+| Clock at `00:00:00` after the first pass | Request the date and time once more, in case midnight passed between them |
 
 A stock IBM PC/XT BIOS provides timer ticks through `INT 1Ah/AH=00h`, but
-not the AT-style RTC date service `AH=04h`. An XT needs a replacement or
-extension BIOS implementing that service; an add-on clock alone is insufficient.
-This helper reads **date only**. Time initialization is unchanged, and no
-CMOS ports are accessed. A later startup utility such as ATINIT can overwrite
+not the AT-style RTC services `AH=02h` and `AH=04h`. An XT needs a replacement or
+extension BIOS implementing those services; an add-on clock alone is insufficient.
+No CMOS ports are accessed. A later startup utility such as ATINIT can overwrite
 the initialized date/time.
 
-The call clears carry first for BIOSes that leave it unchanged on success
+Each call clears carry first for BIOSes that leave it unchanged on success
 ([RBIL](https://fd.lod.bz/rbil/interrup/bios/1a04.html)). `FFFFh` sentinels in
 CX/DX detect unsupported no-op replies even when carry is clear.
 
-`kernel/tests/test_cpm86_rtc_date.py`, included in `make -C kernel test`, tests 25 simulated BIOS replies
-per kernel, including fallback, calendar validation and register/flag preservation.
+`kernel/tests/test_cpm86_rtc_date.py`, included in `make -C kernel test`, tests 49 simulated BIOS replies
+per kernel, including fallback, date and time validation, midnight rollover and
+register/flag preservation.
 
 ### Displayed century cutoff
 

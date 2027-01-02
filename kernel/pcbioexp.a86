@@ -3485,7 +3485,7 @@ INIT5:
 	mov	al,' '
 	mov	cx,000Eh
 	rep	stosb
-	call	INIT_RTC		; Optional RTC date, then RESETIO
+	call	INIT_RTC		; Optional RTC date and time, then RESETIO
 	cli
 	sub	ax,ax
 	mov	ds,ax			; To address zero page
@@ -4305,7 +4305,7 @@ RTC_DONE:
 	pop	bx
 	pop	ax
 	popf
-	jmp	RESETIO			; Original cold-start call, unchanged
+	jmp	INIT_TIME		; Then RESETIO
 
 ; Packed BCD AL -> binary AL, carry on either invalid nibble.
 RTC_BCD:
@@ -4339,6 +4339,85 @@ RTC_ASCII:
 RTC_DAYS:
 	db	31,28,31,30,31,30,31,31,30,31,30,31
 RTC_END:
+
+; Ts: Optional AT RTC time, cold start only. Entered by JMP from INIT_RTC
+; with DS=kernel and its caller's return address on the stack. An invalid or
+; unsupported reply keeps 00:00:00. INT 1Ah/AH=02h returns packed BCD:
+; CH=hours, CL=minutes, DH=seconds. Fixed in padding so no symbol moves.
+	cseg
+	org	44E0h
+INIT_TIME:
+	pushf
+	push	ax
+	push	bx
+	push	cx
+	push	dx
+	push	si
+	push	di
+	push	ds
+	push	es
+	mov	cx,0FFFFh
+	mov	dx,0FFFFh
+	mov	ah,02h
+	clc				; Some RTC BIOSes leave carry unchanged
+TIME_INT:
+	int	1Ah
+	nop
+	push	cs
+	pop	ds
+	jc	TIME_DONE
+	mov	al,ch
+	call	RTC_BCD
+	jc	TIME_DONE
+	cmp	al,23
+	ja	TIME_DONE
+	mov	al,cl
+	call	RTC_BCD
+	jc	TIME_DONE
+	cmp	al,59
+	ja	TIME_DONE
+	mov	al,dh
+	call	RTC_BCD
+	jc	TIME_DONE
+	cmp	al,59
+	ja	TIME_DONE
+; Commit only after the complete time passes validation.
+	mov	byte ptr DHOUR,ch
+	mov	byte ptr DMINUTE,cl
+	mov	byte ptr DSECOND,dh
+	mov	al,ch
+	call	RTC_ASCII
+	mov	word ptr AHOUR,ax
+	mov	al,cl
+	call	RTC_ASCII
+	mov	word ptr AMINUTE,ax
+	mov	al,dh
+	call	RTC_ASCII
+	mov	word ptr ASECOND,ax
+TIME_DONE:
+	pop	es
+	pop	ds
+	pop	di
+	pop	si
+	pop	dx
+	pop	cx
+	pop	bx
+	pop	ax
+; At 00:00:00 the date may have been read before midnight. Read both again,
+; once only: an absent or stopped clock also leaves 00:00:00.
+	cmp	word ptr DHOUR,0	; Hours and minutes
+	jne	TIME_EXIT
+	cmp	byte ptr DSECOND,0
+	jne	TIME_EXIT
+	dec	byte ptr TIME_PASSES
+	jz	TIME_EXIT
+	popf
+	jmp	INIT_RTC
+TIME_EXIT:
+	popf
+	jmp	RESETIO			; Original cold-start call, unchanged
+TIME_PASSES	db	2		; Remaining RTC passes
+TIME_END:
 
 ; Ts: Display-only 80 pivot, in resident reserved bytes. No clock writes.
 ; PRNBOS supplies DS:SI text and ES:DI display cache. Preserve BX and AH;

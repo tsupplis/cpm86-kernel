@@ -1,8 +1,8 @@
 {
   "images": {
-    "cpm.sys": "509e6328ccb4004256171e84bd437d47344c6ccf6aa6aa348682d6626ca6dc2c",
+    "cpm.sys": "00788f0fe2b460319391e4306b219871d9be798c258e227d56b3653fb48279fb",
     "cpmorg.sys": "50c82582b08d73ddf1ee5e43e2b1ed9cbf04d579708dc05d0b2715fc6031a8f0",
-    "cpmexp.sys": "294cb100b07ee5aa1cf0736dc515feec4edcb2fc15fdb1a561f038b45c1e95ed"
+    "cpmexp.sys": "425af487f7dcc549af4f84c60e9490eb6168dccc8e262cbea687592d679c2b99"
   },
   "frozen_sources": {
     "ccporg.a86": "d739bbb6de2784073f02e796ee64bbb27d84c1b36ecdedfc18260814a5431569",
@@ -46,9 +46,9 @@
   "module_hashes": {
     "ccpexp.h86": "5df83df511f9b54271210052c8c0c056b3ec107291a5a1e950e3607f9102011f",
     "bdosexp.h86": "4ef3adc40e1984bc3237e358bc3749acca1674dfb191cfffb7a6d15549567b75",
-    "pcbioexp.h86": "9b8867630e86f3019ef1829592f7039b24d6ac48b4b4a0c40b101bb69e2a9ce9",
+    "pcbioexp.h86": "3103d77e379ad2652906799142d9efe7acbee9ff30796007dc551fedc499a006",
     "bdos.h86": "666b2c41350eb42acb4e853e0803007def5543af8fa935fbb2f416629dde8775",
-    "pcbios.h86": "d86ebd2994abca0c9a8da871a7186538be95d550093d6e20a3d8d0033d925d08"
+    "pcbios.h86": "31732cb8dc7786301f60caa3aed7b4dea3a097546e138cd19e2bd9d856a01380"
   },
   "variant_differences": {
     "standard": "pcbios.h86",
