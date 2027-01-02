@@ -99,6 +99,7 @@ Intel and V20/V30 CPUs. Standard kernels retain their existing input behaviour.
 | Ctrl-K; Ctrl-X | Delete to end; delete to beginning |
 | Up / Ctrl-W | Recall when empty; otherwise move to end |
 | Ctrl-U; Ctrl-R; Ctrl-E | Clear; retype; continue on a new row |
+| Ctrl-C | At the prompt: cancel the line and warm start. In an application: only on an empty line |
 | Ctrl-P | Toggle printer echo |
 
 Recall retains up to 127 characters (128 bytes including its length).

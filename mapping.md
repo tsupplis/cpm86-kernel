@@ -288,6 +288,11 @@ Both BDOS builds use six bytes at `0C45h–0C4Ah` behind the unconditional
 branch to `PATCH13` for `ATTRCHK`. Function 30 still enters at `213Bh`.
 See the [patch record](patch.md#bdos-corrections).
 
+Both BDOS builds change the Function 10 reader `RDCNBF` (`14B9h–15AAh`) for
+Ctrl-C at the CCP prompt. Its size and entry are unchanged. Its labels from
+`RDCNBY` to `RDCNBS` are two bytes lower and `RDCNBM` and `RDCNBE` two bytes higher.
+See the [reconstruction changes](patch.md#reconstruction-changes).
+
 | Standard PC only | Use |
 | --- | --- |
 | `0F21h–0F23h` | Near reset pointer and default RET behind the jump to `MLOADQ` |

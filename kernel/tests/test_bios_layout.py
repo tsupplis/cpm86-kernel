@@ -39,6 +39,13 @@ for name in ("cpm.sys", "cpmexp.sys"):
     assert image[0x2d62:0x2d8f] == reference[0x2d62:0x2d8f], (name, 'hard-disk CHS changed')
     print(f"PASS: {name}: {len(HOOKS)} preserved hooks, 2 native hooks, native marker and HD CHS")
 
+# The EXP editor's state has a fixed offset, so ASM86 would place code that
+# grows past it over the state without an error.
+names = symbols(ROOT / 'kernel' / 'pcbioexp.sym')
+free = names['LEHIDDEN'] - names['LECODEEND']
+assert free >= 0, (free, 'EXP editor code overruns its resident state')
+print(f"PASS: EXP editor code ends {free} bytes before its state")
+
 # The 8080-model kernel places every module's code/data in one address space.
 # Individual module baselines cannot detect cross-module overwrite.
 from test_kernel_baseline import image_map

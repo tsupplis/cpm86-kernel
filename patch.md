@@ -72,6 +72,7 @@ set in the IBM PC/XT 1.1 release. They list 08 and 15 as absent, locate 10 at
 | CCP and BDOS identification | Match the OEM, version and serial bytes of the recovered reference. |
 | BDOS `CONSTA` | Follow the XT console-abort call order. |
 | BDOS `SRDRNZ` | Remove the erroneous S1 test when searching for user 0 system files. NOPs preserve subsequent instruction offsets. |
+| BDOS `RDCNBF` | At the CCP prompt Ctrl-C cancels the line from any position: it is echoed, then the console abort warm-starts the system. The CCP is the caller that reads into the kernel segment. An application keeps the original rule: Ctrl-C aborts only as the first character and is data elsewhere. Same size: the bytes come from the two original pads in `RDCNBX`. Rubbing out a stored Ctrl-C down to one character now aborts. |
 | PC BIOS video | Fall back to 80-column colour mode. |
 
 ## Standard and EXP PC kernels
@@ -407,8 +408,27 @@ The console adapters preserve ES, so reading the limit via ES:DI makes
 room for the redraw call and branch. Only the bytes at `5602h` and
 `560Dh–5617h` change. All existing offsets and the SYS size are preserved.
 Recall stores a length and up to 127 bytes, capped again to the receiving
-buffer. Blank input and Ctrl-U retain recall. Ctrl-C keeps the empty-line
-abort and 8080 recovery paths.
+buffer. Blank input and Ctrl-U retain recall. Ctrl-C keeps the 8080
+recovery paths.
+
+On 2 January 2027 the editor took the Ctrl-C rule of
+[`RDCNBF`](#reconstruction-changes) and the repaint of the CP/M-80 and
+CCP/M-86 editors:
+
+* At the CCP prompt Ctrl-C cancels the line from any position. An
+  application keeps the empty-line rule and stores Ctrl-C elsewhere.
+  `^C` is echoed in both cases.
+* Return, Ctrl-C, Ctrl-U, Ctrl-R and Ctrl-E first move the cursor to the
+  end of the text, so `^C`, `#` and the next row follow the whole line.
+  Ctrl-R and Ctrl-E keep the cursor position.
+* A change repaints from its first changed byte, not from the prompt.
+* The cursor is hidden for a repaint, and to move or erase more than one
+  cell. It is shown again before the next key is read.
+
+With this change the code ends at `590Dh`, 3 bytes before its state at
+`5911h`. The state, `END_EDIT` and the SYS size are unchanged. The
+[layout test](kernel/tests/test_bios_layout.py) rejects code that reaches
+the state.
 
 Cursor state occupies ten stack bytes. The original editor added 1,466
 resident bytes including 128 for recall, with gateways between `END816`
@@ -425,6 +445,9 @@ positions by insertion and then edits the line again. PCE runs of
 `tests/test_exp_bridge.py --editor` passed on V20/320K and 8088/320K,
 covering keyboard input, recall, wrapping, SUBMIT, execution and abort
 recovery. Repaint checks cover visibility and cursor restoration. The
+stream cases compare every console byte and the cursor visibility it
+was sent with. The live test leaves a two-row line with Ctrl-U, Ctrl-R
+and Ctrl-C from its first row. The
 standard kernel retained its prior baseline. The EXP 320K images in
 `disks.zip` use `cpmexp.sys`. The AT variant also starts ATINIT.
 

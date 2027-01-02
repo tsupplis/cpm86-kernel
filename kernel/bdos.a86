@@ -1904,10 +1904,8 @@ RDCNBC:
 RDCNBX:
 	mov	al,PPROMP		; get prompt position
 	mov	bx,offset PCARIG
-	nop
 	cmp	al,[bx]
 	jnc	RDCNBF			; reach to top
-	nop
 	dec	byte ptr [bx]		; down position
 	call	BACKS			; erase & back
 	jmps	RDCNBX			; to next
@@ -1961,24 +1959,32 @@ RDCNBN:				; normal code
 	mov	es:[bx],al		; set code to buffer
 	inc	ch			; up count
 RDCNBS:
+	push	ax			; the code just stored, or deleted by rubout
 	push	cx
 	push	bx
 	mov	cl,al
 	call	CONOTC			; echo back
 	pop	bx
 	pop	cx
-	mov	al,es:[bx]
+	pop	ax
+; Ts: Ctrl-C cancels the CCP prompt from any position. The CCP reads into
+; the kernel segment. An application keeps the first-position rule.
+; Same size: the bytes come from the two RDCNBX pads and the ES reloads.
 	cmp	al,'C'-40h
-	mov	al,ch
 	jnz	RDCNBM			; not abrt
-	cmp	al,1
-	jnz	RDCNBM			; not top
-	mov	ax,ds			; abort
-	mov	es,ax			; restore segment
+	cmp	ch,1
+	jz	RDCNBT			; top
+	mov	ax,ds
+	mov	dx,es
+	cmp	ax,dx
+	jnz	RDCNBM			; application: data
+RDCNBT:				; abort
+	push	ds
+	pop	es			; restore segment
 	jmp	CONSTA			; to abort routine
 
 RDCNBM:
-	cmp	al,cl
+	cmp	ch,cl
 	jnc	RDCNBE			; end of buffer length
 	jmp	RDCNBL			; to next
 
@@ -1986,8 +1992,8 @@ RDCNBE:				; end of input
 	pop	bx
 	mov	es:[bx],ch		; set count
 	mov	cl,CR
-	mov	ax,ds
-	mov	es,ax
+	push	ds
+	pop	es
 	jmp	CONOTS			; echo line end
 
 ; 1:console input

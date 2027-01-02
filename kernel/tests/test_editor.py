@@ -217,7 +217,129 @@ retf
 bad: mov ax,4c01h
 int 21h
 """)
+    streams(m, installed)
     print(f'PASS: {m.count} built-editor cases')
+
+
+def streams(m, installed):
+    """Compare every console byte, and the cursor visibility it was sent with.
+
+    The expected streams follow from four rules, not from the editor: typed
+    text is echoed once; a change repaints from its first changed cell; a
+    repaint, or a move or erase of more than one cell, hides the cursor until
+    the next key is awaited; a key that leaves the line (Return, Ctrl-C,
+    Ctrl-U, Ctrl-R) first replays the text right of the cursor.
+    """
+    s = m.s
+    app, state, seq, log = 0x7000, 0x7400, 0x7200, 0x7600
+    keyptr, logptr, aborted, stack = state, state+2, state+4, state+6
+    patches = {
+        # A key is never awaited with the cursor hidden.
+        'CONINC': f"""cmp byte [cs:{s('le_hidden')}],0
+jne bad
+mov si,[{keyptr}]
+mov al,[si]
+inc word [{keyptr}]
+ret
+bad: mov ax,4c01h
+int 21h""",
+        'CONSTS': 'xor ax,ax\nret',
+        'BCONOT': f"""push si
+mov si,[{logptr}]
+mov [si],cl
+mov al,[cs:{s('le_hidden')}]
+mov [si+1],al
+add word [{logptr}],2
+pop si
+ret""",
+        'BLIST': 'ret',
+        'VSETCUR2': 'ret',
+        # Abort ends in the disk reset. Record it and unwind to the test.
+        'MRSDSY': f'mov byte [{aborted}],1\nmov sp,[{stack}]\nretf',
+    }
+    bridge = f'mov [{stack}],sp\ncall {s("MRDCBF")}\nretf'
+    shown, hidden = 0, 1
+    BS, CR, LF = 8, 13, 10
+
+    def out(text, visibility=shown):
+        return [(byte, visibility) for byte in text]
+
+    def run(name, keys, stream, stored=None, ccp=False):
+        buf = s('ccp_buffer') if ccp else app
+        setup = f"""mov word [{s('SYS_CONI')}],1
+mov word [{s('SYS_CONO')}],2
+mov byte [{s('WRAPFLAG')}],255
+mov word [{s('STATE')}],{s('VIDNORM')}
+mov word [{s('CURCUR')}],0607h
+mov word [{s('INPARA')}],{buf}
+mov [{s('INDSEG')}],ds
+mov byte [{s('PCARIG')}],2
+mov byte [{buf}],20
+mov word [{keyptr}],{seq}
+mov word [{logptr}],{log}
+mov byte [{aborted}],0
+"""
+        for offset, value in enumerate(keys + b'Z\r'):
+            setup += f'mov byte [{seq+offset}],{value}\n'
+        checks = f'cmp byte [{aborted}],{int(stored is None)}\njne failed\n'
+        checks += f'cmp word [{keyptr}],{seq+len(keys)}\njne failed\n'
+        checks += f'cmp word [{s("CURCUR")}],0607h\njne failed\n'
+        checks += ('push es\nmov ax,[cs:target+2]\nmov es,ax\n'
+                   f'cmp byte [es:{s("le_hidden")}],0\njne failed\n'
+                   f'cmp byte [es:{s("le_active")}],0\njne failed\npop es\n')
+        if stored is not None:
+            checks += f'cmp byte [{buf+1}],{len(stored)}\njne failed\n'
+            for offset, value in enumerate(stored):
+                checks += f'cmp byte [{buf+2+offset}],{value}\njne failed\n'
+        checks += f'cmp word [{logptr}],{log+2*len(stream)}\njne failed\n'
+        for offset, (byte, visibility) in enumerate(stream):
+            checks += f'cmp word [{log+2*offset}],{visibility << 8 | byte}\njne failed\n'
+        installed('MRDCBF', setup, checks, patches=patches, bridge=bridge)
+        print('PASS: stream:', name)
+
+    home, end, left, right = b'\x80', b'\x81', b'\x01', b'\x06'
+    # Ctrl-C: the CCP prompt cancels from any position and an application
+    # from an empty line only. ^C follows the whole text.
+    run('ccp ^C from Home', b'abc' + home + b'\x03',
+        out(b'abc') + out([BS]*3, hidden) + out(b'abc^C', hidden), ccp=True)
+    run('ccp ^C at the end', b'ab\x03', out(b'ab^C'), ccp=True)
+    run('ccp ^C empty', b'\x03', out(b'^C'), ccp=True)
+    run('application ^C empty', b'\x03', out(b'^C'))
+    run('application ^C with text', b'ab\x03\r', out(b'ab^C') + out([CR]),
+        stored=b'ab\x03')
+    # '#' follows the whole text; the new row is indented to the prompt.
+    retype = out(b'abc') + out([BS]*3, hidden) + out(b'abc#\r\n  ', hidden)
+    run('Ctrl-U from Home', b'abc' + home + b'\x15z\r',
+        retype + out(b'z') + out([CR]), stored=b'z')
+    run('Ctrl-R from Home keeps the cursor', b'abc' + home + b'\x12x\r',
+        retype + out(b'abc', hidden) + out([BS]*3, hidden)
+        + out(b'xabc', hidden) + out([BS]*3, hidden)
+        + out(b'abc', hidden) + out([CR]), stored=b'xabc')
+    # Ctrl-E continues below the whole text, from the first column.
+    run('Ctrl-E from Home keeps the cursor', b'abc' + home + b'\x05x\r',
+        out(b'abc') + out([BS]*3, hidden) + out(b'abc\r\n', hidden)
+        + out(b'abc', hidden) + out([BS]*3, hidden)
+        + out(b'xabc', hidden) + out([BS]*3, hidden)
+        + out(b'abc', hidden) + out([CR]), stored=b'xabc')
+    # A change repaints from its first changed cell only.
+    run('insert repaints from the cursor', b'abcdef' + left*2 + b'X\r',
+        out(b'abcdef') + out([BS]*2) + out(b'Xef', hidden) + out([BS]*2, hidden)
+        + out(b'ef', hidden) + out([CR]), stored=b'abcdXef')
+    run('backspace at the end', b'abc\x08\r',
+        out(b'abc') + out([BS, ord(' '), BS]) + out([CR]), stored=b'ab')
+    run('delete at Home', b'abcd' + home + b'\x07\r',
+        out(b'abcd') + out([BS]*4, hidden) + out(b'bcd ', hidden)
+        + out([BS]*4, hidden) + out(b'bcd', hidden) + out([CR]), stored=b'bcd')
+    run('kill to the beginning', b'abcd' + left*2 + b'\x18\r',
+        out(b'abcd') + out([BS]*2) + out([BS]*2, hidden) + out(b'cd  ', hidden)
+        + out([BS]*4, hidden) + out(b'cd', hidden) + out([CR]), stored=b'cd')
+    run('kill to the end', b'abcd' + left*2 + b'\x0b\r',
+        out(b'abcd') + out([BS]*2) + out(b'  ', hidden) + out([BS]*2, hidden)
+        + out([CR]), stored=b'ab')
+    # One cell moves with the cursor visible; more cells move hidden.
+    run('Right then End', b'abc' + home + right + end + b'\r',
+        out(b'abc') + out([BS]*3, hidden) + out(b'a') + out(b'bc', hidden)
+        + out([CR]), stored=b'abc')
 
 
 if __name__ == '__main__':

@@ -62,8 +62,6 @@ ABTEDIT:
 	call	le_show
 	mov	byte ptr le_active,0
 	ret
-	nop
-	nop			; retain keyboard and editor offsets
 
 ; Replaces SUB AH,AH / INT 16h in KEYIN, including its AL/AH result.
 ; Outside editing, scan codes retain the existing programmable-key path.
@@ -109,8 +107,8 @@ le_keydone:
 	ret
 
 ; Console primitives may clobber registers. Adapters isolate those effects
-; from the editing algorithm. SI/DI/BP and ES remain owned
-; by the editor; AX is returned only by input.
+; from the editing algorithm: each preserves every register, except AX
+; returned by input.
 ;-----------------------------------------------------------------------------
 ; Console adapters
 ;-----------------------------------------------------------------------------
@@ -199,10 +197,10 @@ ed_origin	equ	word ptr 0fff6h
 	mov	bp,sp
 	sub	sp,10
 	mov	ed_buf[bp],di
-	mov	ed_pos[bp],0
-	mov	ed_col[bp],0
-	mov	ed_end[bp],0
 	xor	ax,ax
+	mov	ed_pos[bp],ax
+	mov	ed_col[bp],ax
+	mov	ed_end[bp],ax
 	mov	al,le_column
 	mov	ed_origin[bp],ax
 	mov	le_prompt,al
@@ -212,11 +210,8 @@ ed_origin	equ	word ptr 0fff6h
 	jne	ed_read
 	jmp	ed_finish
 ed_read:
-	push	bx
-	push	bp
+	call	le_show
 	call	le_input
-	pop	bp
-	pop	bx
 	mov	dl,al
 	cmp	ah,1
 	jne	ed_ascii
@@ -261,7 +256,6 @@ ed_recall:
 	call	le_hide
 	mov	di,ed_buf[bp]
 	call	recall_line
-	call	le_show
 	mov	ed_pos[bp],bx
 	mov	cx,bx
 	call	ed_width
@@ -294,26 +288,29 @@ ed_notx:
 	jne	ed_notu
 	call	ed_newline
 	xor	bx,bx
-	mov	ed_pos[bp],0
+	mov	ed_pos[bp],bx
 	jmp	ed_read
 ed_notu:
 	cmp	dl,ctlr
 	jne	ed_notr
+	push	ed_pos[bp]		; the retyped line keeps its cursor
 	call	ed_newline
-	jmp	ed_changed
+	jmps	ed_kept
 ed_notr:
 	cmp	dl,ctle
 	jne	ed_insert
-	mov	dl,cr
-	call	ed_raw
-	mov	dl,lf
-	call	ed_raw
-	mov	ed_origin[bp],0
-	mov	ed_col[bp],0
-	mov	ed_end[bp],0
-	mov	le_column,0
-	mov	le_prompt,0
-	jmp	ed_changed
+	push	ed_pos[bp]		; the new row starts below the whole text
+	call	ed_tail
+	call	ed_crlf
+	xor	ax,ax
+	mov	ed_origin[bp],ax
+	mov	ed_col[bp],ax
+	mov	ed_end[bp],ax
+	mov	le_column,al
+	mov	le_prompt,al
+ed_kept:
+	pop	ed_pos[bp]
+	jmp	ed_retype
 
 ed_insert:
 	cmp	dl,10h
@@ -324,7 +321,15 @@ ed_notp:
 	cmp	dl,3
 	jne	ed_store
 	or	bx,bx
+	jz	ed_abort
+	; Only application input permits an embedded Ctrl-C.
+	call	ed_ccp
 	jne	ed_store
+ed_abort:
+; ^C follows the whole text, so the next prompt starts below it.
+	call	ed_tail
+	mov	dl,3
+	call	ed_echo
 	mov	byte ptr le_active,0
 	mov	sp,bp
 	pop	bp
@@ -369,6 +374,8 @@ ed_append:
 	mov	ed_end[bp],ax
 	jmps	ed_stored
 ed_middle:
+	mov	cx,ed_pos[bp]
+	dec	cx
 	call	ed_redraw
 ed_stored:
 	; Check capacity only after storing a byte. Recall and other redraws
@@ -376,17 +383,22 @@ ed_stored:
 	mov	di,ed_buf[bp]
 	cmp	bl,es:[di]
 	jb	ed_again
-	; The CCP reads into its resident buffer in the kernel data segment.
 	; Applications retain function 10 completion on the last byte.
-	cmp	di,offset ccp_buffer
-	jne	ed_appfull
-	mov	ax,ds
-	cmp	ax,le_segment
+	call	ed_ccp
 	je	ed_again
-ed_appfull:
 	jmp	ed_accept
 ed_again:
 	jmp	ed_read
+
+; The CCP reads into its resident buffer in the kernel data segment.
+ed_ccp:					; ZF set when the CCP prompt is the reader.
+	mov	di,ed_buf[bp]
+	cmp	di,offset ccp_buffer
+	jne	ed_ccpret
+	mov	ax,ds
+	cmp	ax,le_segment
+ed_ccpret:
+	ret
 
 ;-----------------------------------------------------------------------------
 ; Buffer deletion
@@ -452,7 +464,12 @@ ed_killdone:
 	pop	si
 	pop	ds
 	mov	ed_pos[bp],0
-ed_changed:
+ed_changed:				; The text left of the cursor is unchanged.
+	mov	cx,ed_pos[bp]
+	jmps	ed_repaint
+ed_retype:				; The line restarts on an empty row.
+	xor	cx,cx
+ed_repaint:
 	call	ed_redraw
 	jmp	ed_read
 
@@ -480,12 +497,8 @@ ed_right_ok:
 	call	ed_step
 	jmp	ed_read
 ed_toend:
-	cmp	bx,ed_pos[bp]
-	jne	ed_end_step
-	jmp	ed_again
-ed_end_step:
-	call	ed_step
-	jmps	ed_toend
+	call	ed_tail
+	jmp	ed_read
 
 ; Return accepts the whole buffer, including text to the cursor's right.
 ;-----------------------------------------------------------------------------
@@ -493,11 +506,9 @@ ed_end_step:
 ;-----------------------------------------------------------------------------
 
 ed_accept:
-	cmp	bx,ed_pos[bp]
-	je	ed_finish
-	call	ed_step
-	jmps	ed_accept
+	call	ed_tail
 ed_finish:
+	call	le_show
 	mov	byte ptr le_active,0
 	mov	di,ed_buf[bp]
 	call	recall_save
@@ -518,6 +529,21 @@ ed_finish:
 ;-----------------------------------------------------------------------------
 ; Display measurement and repaint
 ;-----------------------------------------------------------------------------
+
+; Move to the end of the line by replaying the text right of the cursor.
+ed_tail:
+	mov	ax,bx
+	sub	ax,ed_pos[bp]
+	cmp	ax,1
+	jbe	ed_tail_step
+	call	le_hide
+ed_tail_step:
+	cmp	bx,ed_pos[bp]
+	je	ed_tail_done
+	call	ed_step
+	jmps	ed_tail_step
+ed_tail_done:
+	ret
 
 ed_step:
 	call	ed_fetch
@@ -552,6 +578,7 @@ ed_prev:
 
 ed_moveleft:
 	mov	cx,ed_pos[bp]
+ed_seek:				; Move the cursor left to the column of byte CX.
 	call	ed_width
 	mov	cx,ed_col[bp]
 	sub	cx,ax
@@ -605,43 +632,25 @@ ed_wtab:
 	pop	cx
 	ret
 
-ed_echo:				; Echo a buffer character, preserving editor registers.
+ed_echo:				; Measure and echo one caller-owned byte.
 	push	ax
-	push	bx
-	push	cx
-	push	dx
-	push	di
-	push	bp
 	mov	ax,ed_col[bp]
 	call	ed_measure
 	mov	ed_col[bp],ax
 	call	le_echo
-	pop	bp
-	pop	di
-	pop	dx
-	pop	cx
-	pop	bx
 	pop	ax
 	ret
 
-ed_raw:					; Cursor/erase output without printer echo or logical column counting.
-	push	ax
-	push	bx
-	push	cx
-	push	dx
-	push	di
-	push	bp
-	call	le_raw
-	pop	bp
-	pop	di
-	pop	dx
-	pop	cx
-	pop	bx
-	pop	ax
-	ret
+ed_raw	equ	le_raw			; Cursor/erase output without printer echo or logical column counting.
 
+; The cursor is switched off for a repaint, and to move or erase more
+; than one cell. ed_read switches it back on.
 ed_backcols:				; Backspace CX screen cells, preserving AX.
 	jcxz	ed_bret
+	cmp	cx,1
+	je	ed_bone
+	call	le_hide
+ed_bone:
 	mov	dl,ctlh
 ed_bloop:
 	call	ed_raw
@@ -650,18 +659,15 @@ ed_bret:
 	ret
 
 ed_redraw:
-	call	le_hide
-; Repaint from the input origin, erase the former tail, restore cursor.
-	mov	cx,ed_col[bp]
-	call	ed_backcols
-	mov	ed_col[bp],0
-	mov	ax,ed_origin[bp]
-	mov	le_column,al
-	push	bx
-	xor	cx,cx
-ed_paint:
+; CX = first changed byte, at or left of the cursor. Repaint from
+; there, erase the former tail and return the cursor to ed_pos.
+	push	cx
+	call	ed_seek
+	pop	cx
 	cmp	cx,bx
 	jae	ed_painted
+	call	le_hide
+ed_paint:
 	push	bx
 	mov	bx,cx
 	mov	di,ed_buf[bp]
@@ -672,32 +678,34 @@ ed_paint:
 	pop	bx
 	call	ed_echo
 	inc	cx
-	jmps	ed_paint
+	cmp	cx,bx
+	jb	ed_paint
 ed_painted:
-	pop	bx
 	mov	ax,ed_col[bp]
 	mov	cx,ed_end[bp]
 	mov	ed_end[bp],ax
 	sub	cx,ax
 	jbe	ed_erased
+	cmp	cx,1
+	je	ed_eone
+	call	le_hide
+ed_eone:
 	mov	dl,' '
 ed_erase:
 	call	ed_raw
 	inc	ed_col[bp]
 	loop	ed_erase
 ed_erased:
-	call	ed_moveleft
-	call	le_show
-	ret
+	jmp	ed_moveleft
 
 ed_newline:
 ; Preserve the historical #/newline retype convention and prompt indent.
+; '#' follows the whole text, so the new row starts below it.
+	call	ed_tail
+	call	le_hide
 	mov	dl,'#'
 	call	ed_raw
-	mov	dl,cr
-	call	ed_raw
-	mov	dl,lf
-	call	ed_raw
+	call	ed_crlf
 	mov	cx,ed_origin[bp]
 	jcxz	ed_nldone
 	mov	dl,' '
@@ -707,9 +715,16 @@ ed_indent:
 ed_nldone:
 	mov	ax,ed_origin[bp]
 	mov	le_column,al
-	mov	ed_col[bp],0
-	mov	ed_end[bp],0
+	xor	ax,ax
+	mov	ed_col[bp],ax
+	mov	ed_end[bp],ax
 	ret
+
+ed_crlf:
+	mov	dl,cr
+	call	ed_raw
+	mov	dl,lf
+	jmp	ed_raw
 
 ; BX=line length, DI=caller buffer; preserve all registers
 ;-----------------------------------------------------------------------------
@@ -779,15 +794,7 @@ rl_copy:
 	pop	di
 	pop	ds
 	inc	bx
-	push	bx
-	push	cx
-	push	di
-	push	bp
 	call	le_echo			; same tab/control echo as typed input
-	pop	bp
-	pop	di
-	pop	cx
-	pop	bx
 	inc	di
 	loop	rl_copy
 rl_done:
@@ -801,7 +808,8 @@ rl_done:
 ; Cursor visibility is a repaint resource, not an input-mode preference.
 ; Save the BIOS-maintained shape, including an already hidden cursor. Update
 ; CURCUR through the existing BIOS helpers so timer-driven cursor restoration
-; cannot make the cursor visible halfway through repaint. Abort calls SHOW.
+; cannot make the cursor visible halfway through repaint. ed_read, acceptance
+; and abort call SHOW.
 ;-----------------------------------------------------------------------------
 ; Cursor visibility
 ;-----------------------------------------------------------------------------
@@ -861,6 +869,10 @@ le_showdone:
 ; Resident editor state
 ;-----------------------------------------------------------------------------
 
+LE_CODE_END	equ	offset $
+; The state keeps its offset, so that END_EDIT and the extensions after it
+; do not move. test_bios_layout.py checks that the code ends before it.
+	org	05911h
 le_hidden	db	0
 le_shape	dw	0
 le_active	db	0	; 0 idle, 1 enhanced, 2 original reader with video echo

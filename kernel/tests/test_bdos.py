@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the built BDOS dispatcher, allocation tables and attribute checks."""
+"""Exercise the built BDOS dispatcher, allocation tables, attribute checks and Function 10."""
 from test_floppy_mapping import ROOT, Machine, symbols
 
 
@@ -146,10 +146,82 @@ def attributes(machine):
         machine.run('attribute check', checks=checks, patches=patches, bridge=bridge)
 
 
+def console(machine):
+    """Function 10 through the built reader, with scripted keys and a logged screen."""
+    s = machine.s
+    keys, out, state = 0x7400, 0x7500, 0x7300   # sp, buffer segment, abort flag, ES at abort
+    patches = {
+        'CONINC': f'mov si,[{state+8}]\nmov al,[si]\ninc word [{state+8}]\nret',
+        'CONSTS': 'xor ax,ax\nret',
+        'BCONOT': f'push si\nmov si,[{state+10}]\nmov [si],cl\ninc word [{state+10}]\npop si\nret',
+        'BLIST': 'ret',
+        # Abort ends in the disk reset. Record it and unwind to the test.
+        'MRSDSY': f'mov byte [{state+4}],1\nmov ax,es\nmov [{state+6}],ax\nmov sp,[{state}]\nretf',
+    }
+    bridge = f'mov [{state}],sp\nmov es,[{state+2}]\ncall {s("RDCNBF")}\nretf'
+
+    def run(name, typed, maximum=20, ccp=True, abort=False, stored=None, shown=None, count=0xee):
+        setup = f"""mov ax,ds
+mov [{s('INDSEG')}],ax
+{'' if ccp else 'add ax,0720h'}
+mov [{state+2}],ax
+mov es,ax
+mov word [{s('INPARA')}],9
+mov byte [es:9],{maximum}
+mov byte [es:10],{count}
+mov byte [{s('PCARIG')}],2
+mov byte [{s('ECHKIL')}],0
+mov byte [{s('LSTTGL')}],0
+mov byte [{s('BFCONC')}],0
+mov byte [{state+4}],0
+mov word [{state+8}],{keys}
+mov word [{state+10}],{out}
+"""
+        for offset, value in enumerate(typed + b'\r\r'):
+            setup += f'mov byte [{keys+offset}],{value}\n'
+        checks = f'cmp byte [{state+4}],{int(abort)}\njne failed\n'
+        checks += f'cmp word [{state+8}],{keys+len(typed)}\njne failed\n'
+        if abort:
+            # The reset runs with ES on the kernel segment.
+            checks += f'mov ax,ds\ncmp [{state+6}],ax\njne failed\n'
+        else:
+            checks += f'mov es,[{state+2}]\ncmp byte [es:10],{len(stored)}\njne failed\n'
+            for offset, value in enumerate(stored):
+                checks += f'cmp byte [es:{11+offset}],{value}\njne failed\n'
+        if shown is not None:
+            checks += f'cmp word [{state+10}],{out+len(shown)}\njne failed\n'
+            for offset, value in enumerate(shown):
+                checks += f'cmp byte [{out+offset}],{value}\njne failed\n'
+        machine.run(name, setup, checks, patches, bridge)
+
+    # Ctrl-C: the CCP prompt cancels from any position, an application
+    # keeps the original first-position rule. Both show ^C.
+    run('ccp ^C with text', b'abc\x03', abort=True, shown=b'abc^C')
+    run('ccp ^C after control', b'a\x10b\x03', abort=True)
+    run('ccp ^C empty', b'\x03', abort=True, shown=b'^C')
+    run('app ^C empty', b'\x03', ccp=False, abort=True, shown=b'^C')
+    run('app ^C with text', b'abc\x03\r', ccp=False, stored=b'abc\x03', shown=b'abc^C\r')
+    # The rest of the reader is unchanged.
+    for ccp in (True, False):
+        # Rubout to an empty line leaves the length of the previous line
+        # under the pointer. Three is also the code of Ctrl-C.
+        run('rubout to empty', b'x\x7fy\r', ccp=ccp, count=3, stored=b'y', shown=b'xxy\r')
+        run('plain', b'hello\r', ccp=ccp, stored=b'hello', shown=b'hello\r')
+        run('backspace', b'ab\x08c\r', ccp=ccp, stored=b'ac')
+        run('rubout', b'ab\x7fc\r', ccp=ccp, stored=b'ac', shown=b'abbc\r')
+        run('ctrl X', b'ab\x18c\r', ccp=ccp, stored=b'c', shown=b'ab\x08 \x08\x08 \x08c\r')
+        run('ctrl U', b'ab\x15c\r', ccp=ccp, stored=b'c')
+        run('ctrl R', b'ab\x12c\r', ccp=ccp, stored=b'abc')
+        run('ctrl E', b'ab\x05c\r', ccp=ccp, stored=b'abc')
+        run('line feed', b'ab\n', ccp=ccp, stored=b'ab')
+        run('full', b'abc', maximum=3, ccp=ccp, stored=b'abc', shown=b'abc\r')
+
+
 if __name__ == '__main__':
     for image, module in [('cpm', 'bdos'), ('cpmexp', 'bdosexp')]:
         raw = (ROOT / 'kernel' / (image + '.sys')).read_bytes()[128:]
         machine = Machine(raw, raw.ljust(0x7100, b'\0'), symbols(ROOT / 'kernel' / (module + '.sym')))
         memory(machine)
         attributes(machine)
-        print(f'PASS: {module}: {machine.count} memory release and disk attribute cases')
+        console(machine)
+        print(f'PASS: {module}: {machine.count} memory release, disk attribute and console read cases')

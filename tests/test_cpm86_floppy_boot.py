@@ -168,6 +168,13 @@ error db 'NATIVE WRITE FAILED',13,10,'$'
                 command('b:', 'B:?')
                 after = command('dir', 'B:?\n\nA>dir').rsplit('A>dir\n', 1)[-1]
                 assert before == after, (before, after)
+                # Ctrl-C cancels a partly typed command: it is echoed, the
+                # command does not run and the warm start prompts again.
+                for char in 'dir':
+                    send('key '+char+'\nc 10000')
+                send('key +Ctrl c -Ctrl')
+                cancelled = wait('A>dir^C').rsplit('A>dir^C', 1)[-1]
+                assert 'SYS' not in cancelled, cancelled
             command('probe', 'NATIVE WRITE PASS')
             send('quit')
             process.wait(timeout=10)

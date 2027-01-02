@@ -75,3 +75,45 @@ def check(send, screen):
     key('Return')
     current('')
     print('PASS: live arrows, Home/End, Delete, recall, cancellation and wrapped redraw', flush=True)
+
+    # A key that leaves the line does so from the end of its text, also
+    # when the cursor is on the first of two rows.
+    def rows(expected):
+        deadline = time.monotonic() + 15
+        last = []
+        while time.monotonic() < deadline:
+            last = [line.rstrip() for line in screen().splitlines()[:24] if line.strip()]
+            if last[-len(expected):] == expected:
+                return
+        raise AssertionError((expected, last))
+
+    line = ';' + 'b'*99
+    first, rest = 'A>' + line[:78], line[78:]
+    text(line)
+    key('Home')
+    key('+Ctrl u -Ctrl')
+    text(';u')
+    rows([first, rest + '#', '  ;u'])
+    key('Return')
+    current('')
+    text(line)
+    key('Home')
+    key('+Ctrl r -Ctrl')
+    text('x')
+    rows([first, rest + '#', '  x' + line[:77], line[77:]])
+    key('+Ctrl u -Ctrl')
+    key('Return')
+    current('')
+    text(line)
+    key('Home')
+    key('+Ctrl e -Ctrl')
+    text('x')
+    rows([first, rest, ('x' + line)[:80], ('x' + line)[80:]])
+    key('+Ctrl u -Ctrl')
+    key('Return')
+    current('')
+    text(line)
+    key('Home')
+    key('+Ctrl c -Ctrl')
+    rows([first, rest + '^C', 'A>'])
+    print('PASS: live Ctrl-U, Ctrl-R, Ctrl-E and Ctrl-C leave a two-row line from its end', flush=True)
